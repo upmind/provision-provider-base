@@ -6,13 +6,12 @@ namespace Upmind\ProvisionBase\Test\Validation;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Validation\Factory as FactoryContract;
-use Illuminate\Support\Str;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
-use Illuminate\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
 use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 
@@ -58,41 +57,26 @@ class ConformanceTest extends TestCase
         $validator = self::$factory->make($case['data'], $case['rules']);
         $passes = $validator->passes();
 
-        $this->assertSame(self::sortFailed($case['failed'] ?? []), self::failedRules($validator));
+        $this->assertSame(
+            self::sortCodes($case['error_codes'] ?? []),
+            self::sortCodes(ErrorCodes::fromValidator($validator))
+        );
         $this->assertSame($case['valid'], $passes);
     }
 
     /**
-     * @param array<string,string[]> $failed
+     * @param array<string,string[]> $codes
      *
      * @return array<string,string[]>
      */
-    private static function sortFailed(array $failed): array
+    private static function sortCodes(array $codes): array
     {
-        foreach ($failed as &$rules) {
-            sort($rules);
+        foreach ($codes as &$fieldCodes) {
+            sort($fieldCodes);
         }
 
-        ksort($failed);
+        ksort($codes);
 
-        return $failed;
-    }
-
-    /**
-     * Get the failed rule names of each field.
-     *
-     * @return array<string,string[]>
-     */
-    private static function failedRules(Validator $validator): array
-    {
-        $failed = [];
-
-        foreach ($validator->failed() as $field => $rules) {
-            $failed[$field] = array_map(function (string $rule): string {
-                return Str::snake($rule);
-            }, array_keys($rules));
-        }
-
-        return self::sortFailed($failed);
+        return $codes;
     }
 }

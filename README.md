@@ -586,9 +586,9 @@ never supported, with the reason. One supported rule can use the network:
 
 The package
 [upmind/provision-validation-conformance](https://github.com/upmind/provision-validation-conformance)
-has the list of supported rules, `rules.json`, and defines the expected
-behaviour of each rule. `SupportedRules` has the same list. A test compares
-them. PHPUnit runs every case against the Laravel validator with this
+has the list of supported rules and error codes, `rules.json`, and defines the
+expected behaviour of each rule. `SupportedRules` has the same list. A test
+compares them. PHPUnit runs every case against the Laravel validator with this
 package's rules:
 
 ```sh
@@ -599,6 +599,27 @@ Every case must conform.
 
 `composer.json` requires an exact version of the package. A new version can add
 rules and cases, so update the version and `SupportedRules` together.
+
+### Error codes
+
+Each failed rule has an error code. It is the rule name, or `rule.variant` for
+a size rule, e.g. `min.string`. The codes do not depend on the message text.
+An application can map a code to a message.
+
+```php
+use Upmind\ProvisionBase\Exception\InvalidDataSetException;
+use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
+
+// From a validator, after it has run:
+ErrorCodes::fromValidator($validator); // ['port' => ['between.numeric']]
+
+// From a data set:
+try {
+    $dataSet->validate();
+} catch (InvalidDataSetException $e) {
+    $e->errorCodes(); // same keys as $e->errors()
+}
+```
 
 ## Changelog
 Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.

@@ -10,6 +10,7 @@ use Illuminate\Validation\Factory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\UnsupportedValidationRule;
+use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
 use Upmind\ProvisionBase\Laravel\Validation\SupportedRules;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\RuleParser;
@@ -35,6 +36,35 @@ class SupportedRulesTest extends TestCase
 
         $this->assertSame($package['rules'], $rules);
         $this->assertSame($package['aliases'], SupportedRules::ALIASES);
+    }
+
+    public function testErrorCodesEqualThePackageList(): void
+    {
+        $codes = [];
+
+        foreach (SupportedRules::RULES as $rule) {
+            $codes = array_merge($codes, ErrorCodes::ofRule($rule));
+        }
+
+        sort($codes);
+
+        // These rules never fail, so the package has no code for them.
+        $neverFail = [
+            'bail',
+            'exclude',
+            'exclude_if',
+            'exclude_unless',
+            'exclude_with',
+            'exclude_without',
+            'nullable',
+            'sometimes',
+            RuleParser::NESTED_DATA_SET_RULE,
+        ];
+
+        $this->assertSame(
+            ConformanceCases::rules()['error_codes'],
+            array_values(array_diff($codes, $neverFail))
+        );
     }
 
     public function testBlockedRulesAreNotSupported(): void
