@@ -44,7 +44,7 @@ All notable changes to the package will be documented in this file.
 - Allow the `dns` parameter of the `email` rule
 - Add `ErrorCodes`: the error code of each failed validation rule, e.g. `min.string`
   - Add `InvalidDataSetException::errorCodes()` and `DataSet\Validator::errorCodes()`
-- Require `upmind/provision-validation-conformance` 2.0.0; the conformance cases check error codes
+- Require `upmind/provision-validation-conformance` 2.0.1; the conformance cases check error codes
 - Remove the `propaganistas/laravel-phone` dependency; `international_phone` uses
   `giggsey/libphonenumber-for-php-lite` directly
   - This package no longer registers the `phone` rule or the `phone()` helper. Require
