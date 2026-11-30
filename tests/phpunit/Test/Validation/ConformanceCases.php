@@ -15,7 +15,7 @@ final class ConformanceCases
     public const DIRECTORY = self::PACKAGE . '/validation';
 
     /**
-     * Get rules.json: the supported rules and their aliases.
+     * Get rules.json: the supported rules, their aliases and the error codes.
      *
      * @return array<string,mixed>
      */
