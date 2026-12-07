@@ -603,7 +603,8 @@ rules and cases, so update the version and `SupportedRules` together.
 ### Error codes
 
 Each failed rule has an error code. It is the rule name, or `rule.variant` for
-a size rule, e.g. `min.string`. The codes do not depend on the message text.
+a size rule, e.g. `min.string`. A field has each code once. The codes do not
+depend on the message text.
 An application can map a code to a message.
 
 ```php

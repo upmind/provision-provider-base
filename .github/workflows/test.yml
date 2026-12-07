@@ -13,6 +13,10 @@ on:
       - 'main'
       - 'v3.7-dev'
       - 'v5-dev'
+  # Find a new Laravel release that changes a validation rule
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 # Jobs/Pipelines
 jobs:

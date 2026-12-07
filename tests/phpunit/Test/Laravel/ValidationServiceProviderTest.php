@@ -60,6 +60,35 @@ class ValidationServiceProviderTest extends TestCase
         $this->assertSame(['The phone number must begin with +{dialing code}'], $validator->errors()->get('phone'));
     }
 
+    public function testInternationalPhoneReadsAStringOrAnInteger(): void
+    {
+        (new ValidationServiceProvider($this->app))->boot();
+
+        /** @var Factory $factory */
+        $factory = $this->app->make('validator');
+        $rules = ['phone' => 'international_phone:country'];
+
+        $this->assertTrue($factory->make(['phone' => '07400123456', 'country' => 'GB'], $rules)->passes());
+        $this->assertTrue($factory->make(['phone' => 7400123456, 'country' => 'GB'], $rules)->passes());
+
+        foreach ([7400123456.0, true, null, ['07400123456']] as $value) {
+            $this->assertFalse($factory->make(['phone' => $value, 'country' => 'GB'], $rules)->passes());
+            $this->assertFalse($factory->make(['phone' => $value], ['phone' => 'international_phone'])->passes());
+        }
+    }
+
+    public function testCountryCodeReadsAString(): void
+    {
+        (new ValidationServiceProvider($this->app))->boot();
+
+        /** @var Factory $factory */
+        $factory = $this->app->make('validator');
+
+        foreach ([826, 1.5, true, null, ['GB']] as $value) {
+            $this->assertFalse($factory->make(['v' => $value], ['v' => 'country_code'])->passes());
+        }
+    }
+
     private function assertCustomRulesRegistered(): void
     {
         /** @var Factory $factory */

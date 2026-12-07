@@ -85,6 +85,16 @@ class ErrorCodesTest extends TestCase
         );
     }
 
+    public function testFieldHasEachCodeOnce(): void
+    {
+        // The step rule fails as numeric for a value which is not numeric.
+        $validator = $this->validator(['value' => 'abc'], ['value' => ['numeric', 'step:2']]);
+
+        $this->assertFalse($validator->passes());
+        $this->assertCount(2, $validator->failed()['value']);
+        $this->assertSame(['value' => ['numeric']], ErrorCodes::fromValidator($validator));
+    }
+
     public function testValidDataHasNoErrorCodes(): void
     {
         $validator = $this->validator(['name' => 'abc'], ['name' => ['string', 'min:3']]);
