@@ -128,11 +128,17 @@ class ValidationServiceProvider extends BaseProvider
      * by argument to rule e.g., `international_phone:country_code`), or is in itself
      * a valid international phone number e.g., +44751587251 or +35921231234 from
      * which it is possible to parse out the international dialling code from the
-     * rest of the phone number.
+     * rest of the phone number. The value must be a string or an integer.
      */
     protected function bootInternationalPhoneRule(): void
     {
         $extension = function ($attribute, $value, $parameters, $validator) {
+            if (!is_string($value) && !is_int($value)) {
+                return false;
+            }
+
+            $value = (string)$value;
+
             if (!empty($parameters[0])) {
                 //validate phone number for the input country code
                 $countryCode = Arr::get($validator->getData(), $parameters[0]);
@@ -174,6 +180,10 @@ class ValidationServiceProvider extends BaseProvider
     protected function bootCountryCodeRule(): void
     {
         $extension = function ($attribute, $value, $parameters, $validator) {
+            if (!is_string($value)) {
+                return false;
+            }
+
             try {
                 /**
                  * Accept "reserved" codes (deprecated / changed codes) which are not included in the ISO3166 library
@@ -311,15 +321,10 @@ class ValidationServiceProvider extends BaseProvider
      * Determine whether the given value is a valid phone number for the given
      * country. A missing country, or one without phone numbers, never matches.
      *
-     * @param mixed $value
      * @param mixed $country ISO 3166-1 alpha-2 code
      */
-    private function isValidPhoneForCountry($value, $country): bool
+    private function isValidPhoneForCountry(string $value, $country): bool
     {
-        if (!is_scalar($value)) {
-            return false;
-        }
-
         $util = PhoneNumberUtil::getInstance();
         $region = is_string($country) ? strtoupper($country) : null;
 
@@ -328,7 +333,7 @@ class ValidationServiceProvider extends BaseProvider
         }
 
         try {
-            return $util->isValidNumberForRegion($util->parse((string)$value, $region), $region);
+            return $util->isValidNumberForRegion($util->parse($value, $region), $region);
         } catch (NumberParseException $e) {
             return false;
         }
@@ -337,36 +342,20 @@ class ValidationServiceProvider extends BaseProvider
     /**
      * Determine whether the given value is a valid phone number in
      * international format, e.g. `+447400123456`.
-     *
-     * @param mixed $value
      */
-    private function isValidInternationalPhone($value): bool
+    private function isValidInternationalPhone(string $value): bool
     {
-        if (!is_scalar($value)) {
-            return false;
-        }
-
         $util = PhoneNumberUtil::getInstance();
 
         try {
-            return $util->isValidNumber($util->parse((string)$value, 'ZZ'));
+            return $util->isValidNumber($util->parse($value, 'ZZ'));
         } catch (NumberParseException $e) {
             return false;
         }
     }
 
-    /**
-     * @param $value
-     * @return bool
-     */
-    private function manualCheckPhones($value): bool
+    private function manualCheckPhones(string $value): bool
     {
-        if (!is_scalar($value)) {
-            return false;
-        }
-
-        $value = strval($value);
-
         //Morocco phone validation
         if (preg_match('/(\+212|0)\.?([ \-_\/]*)(\d[ \-_\/]*){9}/', $value)) {
             return true;

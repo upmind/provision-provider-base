@@ -60,7 +60,8 @@ final class ErrorCodes
     }
 
     /**
-     * Get the error codes of the failed rules of a validator.
+     * Get the error codes of the failed rules of a validator. A field has
+     * each code once.
      *
      * @param array<string,array<string,mixed>> $failedRules Result of Validator::failed()
      * @param array<string,array<int,mixed>> $rules Result of Validator::getRules()
@@ -78,6 +79,8 @@ final class ErrorCodes
             foreach (array_keys($failed) as $rule) {
                 $codes[$field][] = self::code((string)$rule, $rules[$field] ?? [], $value);
             }
+
+            $codes[$field] = array_values(array_unique($codes[$field]));
         }
 
         return $codes;
