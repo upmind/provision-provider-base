@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Upmind\ProvisionBase\Test\Provider\DataSet;
 
+use Illuminate\Contracts\Validation\Factory as FactoryContract;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Provider\Contract\DataSetInterface;
@@ -62,6 +65,19 @@ class DataSetTest extends TestCase
         $this->expectException(InvalidDataSetException::class);
 
         $dataSet->get('name');
+    }
+
+    public function testValidationThrowsForAValidatorWhichIsNotALaravelValidator(): void
+    {
+        $factory = $this->createStub(FactoryContract::class);
+        $factory->method('make')->willReturn($this->createStub(ValidatorContract::class));
+        DataSet::setValidatorFactory($factory);
+
+        $dataSet = TestNameDataSet::create(['name' => 'foo']);
+
+        $this->expectException(LogicException::class);
+
+        $dataSet->validate();
     }
 
     public function testAccessSkipsValidationWhenAutoValidationIsDisabled(): void

@@ -11,7 +11,9 @@ use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Support\Facades\Validator as ValidatorFactory;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator as LaravelValidator;
 use JsonSerializable;
+use LogicException;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Provider\Contract\DataSetInterface;
 
@@ -282,11 +284,23 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
 
     /**
      * Get the validator for this data set.
+     *
+     * @throws LogicException If the validator is not a Laravel validator. The error codes need its rules and data
      */
     protected function validator(): Validator
     {
         if (!isset($this->validator)) {
-            $this->validator = $this->makeValidator($this->rawValues, $this->rules);
+            $validator = $this->makeValidator($this->rawValues, $this->rules);
+
+            if (!$validator instanceof LaravelValidator) {
+                throw new LogicException(sprintf(
+                    'The data set validator must be an instance of %s; %s given',
+                    LaravelValidator::class,
+                    get_class($validator)
+                ));
+            }
+
+            $this->validator = $validator;
         }
 
         return $this->validator;

@@ -48,6 +48,8 @@ All notable changes to the package will be documented in this file.
 - Require `illuminate/validation` ^13.45: it changed `not_in` and `doesnt_contain`, and the
   conformance cases follow it
 - Update `ErrorCodes` to give each code once for a field
+- Update `DataSet` to throw `LogicException` when the validator factory makes a validator
+  which is not a Laravel validator; `InvalidDataSetException::errorCodes()` throws it too
 - Update `international_phone` to read a string or an integer, and `country_code` to read a
   string. Each other type fails; an array or a null no longer throws `TypeError`
 - Remove the `propaganistas/laravel-phone` dependency; `international_phone` uses

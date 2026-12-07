@@ -7,6 +7,7 @@ namespace Upmind\ProvisionBase\Exception;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as LaravelValidator;
 use InvalidArgumentException;
+use LogicException;
 use Upmind\ProvisionBase\Exception\Contract\ProvisionException;
 use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
 
@@ -57,17 +58,23 @@ class InvalidDataSetException extends InvalidArgumentException implements Provis
      *
      * @see ErrorCodes
      *
+     * @throws LogicException If the validator is not a Laravel validator. A data set always has one
+     *
      * @return array<string,string[]>
      */
     public function errorCodes(): array
     {
         $validator = $this->validationException->validator;
 
-        if ($validator instanceof LaravelValidator) {
-            return $this->withErrorPrefix(ErrorCodes::fromValidator($validator));
+        if (!$validator instanceof LaravelValidator) {
+            throw new LogicException(sprintf(
+                'The error codes need an instance of %s; %s given',
+                LaravelValidator::class,
+                get_class($validator)
+            ));
         }
 
-        return [];
+        return $this->withErrorPrefix(ErrorCodes::fromValidator($validator));
     }
 
     /**

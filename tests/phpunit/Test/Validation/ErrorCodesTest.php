@@ -6,11 +6,13 @@ namespace Upmind\ProvisionBase\Test\Validation;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Validation\Factory as FactoryContract;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
@@ -125,6 +127,18 @@ class ErrorCodesTest extends TestCase
             array_keys($exception->errors()),
             array_keys($exception->errorCodes())
         );
+    }
+
+    public function testExceptionThrowsForAValidatorWhichIsNotALaravelValidator(): void
+    {
+        $validationException = (new \ReflectionClass(ValidationException::class))->newInstanceWithoutConstructor();
+        $validationException->validator = $this->createStub(ValidatorContract::class);
+
+        $exception = new InvalidDataSetException($validationException);
+
+        $this->expectException(LogicException::class);
+
+        $exception->errorCodes();
     }
 
     private function validator(array $data, array $rules): Validator
