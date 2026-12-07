@@ -7,6 +7,7 @@ namespace Upmind\ProvisionBase\Provider\DataSet;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\Validator as LaravelValidator;
+use Upmind\ProvisionBase\Laravel\Validation\ErrorCodes;
 
 class Validator extends LaravelValidator
 {
@@ -14,6 +15,13 @@ class Validator extends LaravelValidator
      * @var \Illuminate\Validation\Factory
      */
     protected $factory;
+
+    /**
+     * Error codes of the nested validators, keyed by field name with prefix.
+     *
+     * @var array<string,string[]>
+     */
+    protected $nestedErrorCodes = [];
 
     /**
      * Create a new Validator instance.
@@ -62,6 +70,22 @@ class Validator extends LaravelValidator
     }
 
     /**
+     * Get the error codes of each field that failed. Call this after the
+     * validator has run.
+     *
+     * @see ErrorCodes
+     *
+     * @return array<string,string[]>
+     */
+    public function errorCodes(): array
+    {
+        return array_merge(
+            ErrorCodes::fromFailedRules($this->failed(), $this->getRules(), $this->getData()),
+            $this->nestedErrorCodes
+        );
+    }
+
+    /**
      * Split nested rules + data under the given fieldName into an "after" validator,
      * then return a new rule set for the main validator.
      *
@@ -104,6 +128,16 @@ class Validator extends LaravelValidator
                 $parentValidator->failedRules = array_merge(
                     $parentValidator->failedRules,
                     RuleParser::prefixFieldKeys($nestedValidator->failed(), $fieldName)
+                );
+
+                // The parent does not have the nested rules, so only the
+                // nested validator can find the variant of a size rule.
+                $parentValidator->nestedErrorCodes = array_merge(
+                    $parentValidator->nestedErrorCodes,
+                    RuleParser::prefixFieldKeys(
+                        ErrorCodes::fromValidator($nestedValidator),
+                        $fieldName
+                    )
                 );
             });
         }
