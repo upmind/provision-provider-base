@@ -2,6 +2,10 @@
     "status": "error",
     "message": "Critical provider error encountered",
     "data": null,
+    "error": {
+        "code": "internal_error",
+        "data": null
+    },
     "debug": {
         "provider_exception": {
             "type": "Illuminate\\Validation\\ValidationException",

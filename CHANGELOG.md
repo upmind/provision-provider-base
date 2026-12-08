@@ -59,7 +59,8 @@ All notable changes to the package will be documented in this file.
 - Add `ConnectionErrorClassifier` and `ProviderConnectionError`
   - `ProviderJob` renders provider API connection, timeout and SSL errors as
     `Provider API connection failed`
-  - Result data `connection_error` has the `reason` and `host`; debug data has the details
+  - The result error has code `connection_error`, the `reason` and the `host`; debug data
+    has the details
   - Detects PSR-18 network exceptions (incl. Guzzle 7 and 8), Guzzle 8 timeouts,
     Guzzle 6/7 cURL connection errnos and SoapFault transport faults, also when wrapped
 - Add `CategoryRegisterInterface` and `ProviderRegisterInterface`
@@ -112,6 +113,26 @@ All notable changes to the package will be documented in this file.
 - Add `EmptyResult`, the return data set of a function with no return values
 - Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
   - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value
+- Add the result `error` key: a system error code, the fields of the code and error data
+  - Add the `ErrorCode` enum with the codes `rate_limited`, `connection_error`,
+    `provider_unavailable`, `authentication_failed`, `invalid_parameters`,
+    `invalid_provider_output`, `internal_error` and `provider_error`
+  - An error result has no `data`. The data of an error result is now the error data
+  - Add `Result::getError()` and `Result::getErrorCode()`; the `Result` constructor throws
+    when the data or error do not match the status
+  - Add the `$code` and `$fields` arguments to `ResultFactory::error()`, and the
+    `$errorCode` and `$errorFields` arguments to `ResultFactory::make()`
+  - Add `ProvisionFunctionError::getErrorCode()`, `getErrorFields()` and `internal()`
+- Add `HttpErrorClassifier`, `ProviderRateLimitError`, `ProviderUnavailableError` and
+  `ProviderAuthenticationError`
+  - `ProviderJob` renders HTTP 429 as `rate_limited`, 502, 503 and 504 as
+    `provider_unavailable`, and 401 as `authentication_failed`
+  - `rate_limited` and `provider_unavailable` have `retry_after`: an ISO-8601 UTC time from
+    the `Retry-After`, `RateLimit-Reset` or `X-RateLimit-Reset` header, or null
+  - Detects Guzzle response exceptions and SoapFault HTTP faults, also when wrapped
+- Update `ProviderJob` to classify connection and HTTP errors in the chain of a
+  `ProvisionFunctionError` with code `provider_error`. The error keeps its message, data
+  and debug
 
 ## v4.3.4 - 2025-12-22
 

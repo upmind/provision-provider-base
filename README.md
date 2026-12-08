@@ -563,6 +563,62 @@ $result = ResultFactory::fromException($exception);
 $result = ResultFactory::fromJson($json);
 ```
 
+An ok result has `data`: the validated return data. An error result has
+`error` instead:
+
+```json
+{
+    "status": "error",
+    "message": "Provider API rate limit reached",
+    "data": null,
+    "error": {
+        "code": "rate_limited",
+        "retry_after": "2030-01-01T00:05:00Z",
+        "host": "api.example.com",
+        "data": null
+    },
+    "debug": {}
+}
+```
+
+- `code` is an [ErrorCode](./src/Result/ErrorCode.php) value. A client acts on
+  the code and its fields.
+- The other keys are the fields of the code. Each field is always present and
+  can be null.
+- `data` is context for the humans who handle the error. A client does not act
+  on it.
+- `debug` has the details for developers.
+
+#### Errors
+
+To fail a provision function, call `errorResult()` in the provider. The code is
+`provider_error`, and `$data` becomes the error data:
+
+```php
+$this->errorResult('Domain is not available', ['domain' => $domain], ['response' => $body], $e);
+```
+
+`ProviderJob` classifies an uncaught exception, and the previous exception of
+a `provider_error`, by the first match in its chain:
+
+| Error | Code |
+|---|---|
+| Connection, timeout or SSL error | `connection_error` |
+| HTTP 429 | `rate_limited` |
+| HTTP 502, 503 or 504 | `provider_unavailable` |
+| HTTP 401 | `authentication_failed` |
+| Other exception | `internal_error` |
+
+A `provider_error` keeps its message, data and debug. An HTTP error is a Guzzle
+response exception or a `SoapFault` with fault code `HTTP`. For other clients,
+or for an error in a successful response, throw the error:
+
+```php
+use Upmind\ProvisionBase\Exception\ProviderRateLimitError;
+
+throw ProviderRateLimitError::create('Rate limit reached', $e, retryAfter: $resetTime);
+```
+
 ## Data Sets
 
 Data set objects hold the parameters and return values of provision functions,

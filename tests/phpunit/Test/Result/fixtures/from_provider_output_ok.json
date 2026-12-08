@@ -4,6 +4,7 @@
     "data": {
         "x": 1
     },
+    "error": null,
     "debug": {
         "provider_output": "{\"status\":\"ok\",\"message\":\"m\",\"data\":{\"x\":1}}"
     }

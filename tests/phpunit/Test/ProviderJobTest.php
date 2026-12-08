@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace Upmind\ProvisionBase\Test;
 
+use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SoapFault;
 use Throwable;
+use Upmind\ProvisionBase\Exception\ProviderAuthenticationError;
 use Upmind\ProvisionBase\Exception\ProviderConnectionError;
+use Upmind\ProvisionBase\Exception\ProviderRateLimitError;
+use Upmind\ProvisionBase\Exception\ProviderUnavailableError;
 use Upmind\ProvisionBase\Exception\ProvisionFunctionError;
 use Upmind\ProvisionBase\Provider;
 use Upmind\ProvisionBase\ProviderJob;
@@ -82,8 +92,8 @@ class ProviderJobTest extends TestCase
         $this->assertSame('Provider API connection failed', $result->getMessage());
         $this->assertInstanceOf(ProviderConnectionError::class, $result->getException());
         $this->assertSame(
-            ['connection_error' => ['reason' => 'connect', 'host' => 'example.com']],
-            $result->getData()
+            ['code' => 'connection_error', 'reason' => 'connect', 'host' => 'example.com', 'data' => null],
+            $result->getError()
         );
         $this->assertSame([
             'type' => ConnectException::class,
@@ -107,14 +117,114 @@ class ProviderJobTest extends TestCase
         $this->assertSame(ConnectException::class, $result->getDebug()['provider_exception']['type']);
     }
 
-    public function testExecuteKeepsProvisionFunctionErrorWithConnectionError(): void
+    public function testExecuteClassifiesProvisionFunctionErrorWithConnectionError(): void
     {
         $connectException = new ConnectException('Connection refused', new Request('GET', 'https://example.com'));
 
-        $result = $this->executeThrowing(ProvisionFunctionError::create('Custom error', $connectException));
+        $result = $this->executeThrowing(
+            ProvisionFunctionError::create('Custom error', $connectException)
+                ->withData(['a' => 1])
+                ->withDebug(['b' => 2])
+        );
 
         $this->assertSame('Custom error', $result->getMessage());
-        $this->assertArrayNotHasKey('connection_error', $result->getDebug());
+        $this->assertSame(
+            ['code' => 'connection_error', 'reason' => 'connect', 'host' => 'example.com', 'data' => ['a' => 1]],
+            $result->getError()
+        );
+        $this->assertSame(2, $result->getDebug()['b']);
+        $this->assertSame(ConnectException::class, $result->getDebug()['connection_error']['type']);
+    }
+
+    public function testExecuteRendersRateLimitError(): void
+    {
+        $result = $this->executeThrowing(self::responseException(429, ['Retry-After' => '120']));
+
+        $this->assertSame('Provider API rate limit reached', $result->getMessage());
+        $this->assertInstanceOf(ProviderRateLimitError::class, $result->getException());
+        $this->assertSame('rate_limited', $result->getErrorCode());
+        $this->assertSame('example.com', $result->getError()['host']);
+        $this->assertEqualsWithDelta(
+            time() + 120,
+            strtotime($result->getError()['retry_after']),
+            2
+        );
+        $this->assertSame([
+            'type' => ClientException::class,
+            'message' => 'Client error: `GET https://example.com/api` resulted in a `429 Too Many Requests` response',
+            'status' => 429,
+            'url' => 'https://example.com/api',
+        ], $result->getDebug()['http_error']);
+        $this->assertStringNotContainsString('secret', json_encode($result));
+    }
+
+    /**
+     * @return array<string, array{int, string, string}>
+     */
+    public static function httpErrorProvider(): array
+    {
+        return [
+            '401' => [401, 'authentication_failed', ProviderAuthenticationError::class],
+            '502' => [502, 'provider_unavailable', ProviderUnavailableError::class],
+            '503' => [503, 'provider_unavailable', ProviderUnavailableError::class],
+            '504' => [504, 'provider_unavailable', ProviderUnavailableError::class],
+        ];
+    }
+
+    #[DataProvider('httpErrorProvider')]
+    public function testExecuteRendersHttpError(int $status, string $code, string $class): void
+    {
+        $result = $this->executeThrowing(self::responseException($status));
+
+        $this->assertSame($code, $result->getErrorCode());
+        $this->assertInstanceOf($class, $result->getException());
+        $this->assertSame($class::MESSAGE, $result->getMessage());
+    }
+
+    public function testExecuteRendersOtherHttpErrorAsInternalError(): void
+    {
+        $result = $this->executeThrowing(self::responseException(404));
+
+        $this->assertSame('internal_error', $result->getErrorCode());
+        $this->assertArrayNotHasKey('http_error', $result->getDebug());
+    }
+
+    public function testExecuteClassifiesProvisionFunctionErrorWithHttpError(): void
+    {
+        $previous = new RuntimeException('API error', 0, self::responseException(429));
+
+        $result = $this->executeThrowing(
+            ProvisionFunctionError::create('Order failed', $previous)->withData(['order_id' => 'abc'])
+        );
+
+        $this->assertSame('Order failed', $result->getMessage());
+        $this->assertSame(
+            ['code' => 'rate_limited', 'retry_after' => null, 'host' => 'example.com', 'data' => ['order_id' => 'abc']],
+            $result->getError()
+        );
+        $this->assertSame(
+            'Client error: `GET https://example.com/api` resulted in a `429 Too Many Requests` response',
+            $result->getDebug()['provider_exception']['message']
+        );
+    }
+
+    public function testExecuteKeepsErrorWithSystemCode(): void
+    {
+        $result = $this->executeThrowing(ProviderAuthenticationError::create('Bad key', self::responseException(503)));
+
+        $this->assertSame('Bad key', $result->getMessage());
+        $this->assertSame('authentication_failed', $result->getErrorCode());
+    }
+
+    #[RequiresPhpExtension('soap')]
+    public function testExecuteRendersSoapFaultRateLimit(): void
+    {
+        $result = $this->executeThrowing(new SoapFault('HTTP', 'Too Many Requests'));
+
+        $this->assertSame(
+            ['code' => 'rate_limited', 'retry_after' => null, 'host' => null, 'data' => null],
+            $result->getError()
+        );
     }
 
     public function testExecuteRendersOtherExceptionAsInternalError(): void
@@ -122,11 +232,22 @@ class ProviderJobTest extends TestCase
         $result = $this->executeThrowing(new RuntimeException('Something failed at https://example.com?key=abc'));
 
         $this->assertSame('Internal provision provider error', $result->getMessage());
+        $this->assertSame('internal_error', $result->getErrorCode());
         $this->assertArrayNotHasKey('connection_error', $result->getDebug());
         $this->assertSame(
             'Something failed at https://example.com?key=abc',
             $result->getDebug()['provider_exception']['message']
         );
+    }
+
+    private static function responseException(int $status, array $headers = []): ClientException|ServerException
+    {
+        $request = new Request('GET', 'https://user:secret@example.com/api?key=secret');
+        $exception = RequestException::create($request, new Response($status, $headers));
+
+        assert($exception instanceof ClientException || $exception instanceof ServerException);
+
+        return $exception;
     }
 
     private function executeThrowing(Throwable $e): Result

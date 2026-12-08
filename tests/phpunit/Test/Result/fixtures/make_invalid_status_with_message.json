@@ -2,5 +2,9 @@
     "status": "error",
     "message": "Bar",
     "data": null,
+    "error": {
+        "code": "invalid_provider_output",
+        "data": null
+    },
     "debug": null
 }

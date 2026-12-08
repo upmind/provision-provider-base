@@ -1,8 +1,12 @@
 {
     "status": "error",
     "message": "Failed",
-    "data": {
-        "a": 1
+    "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": {
+            "a": 1
+        }
     },
     "debug": {
         "error_id": "id-4",

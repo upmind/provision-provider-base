@@ -1,8 +1,12 @@
 {
     "status": "error",
     "message": "Error message",
-    "data": {
-        "0": "error_data"
+    "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": {
+            "0": "error_data"
+        }
     },
     "debug": null
 }

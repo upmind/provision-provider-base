@@ -6,16 +6,32 @@ namespace Upmind\ProvisionBase\Exception;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Throwable;
+use Upmind\ProvisionBase\Result\ErrorCode;
 use Upmind\ProvisionBase\Result\Result;
 use Upmind\ProvisionBase\Result\ResultFactory;
 
 /**
  * Exception representing a runtime error encountered during provision function execution.
+ *
+ * The error code is provider_error. A subclass can set another code and its
+ * fields.
  */
 class ProvisionFunctionError extends ProviderJobError
 {
     /**
-     * Error data.
+     * Error code.
+     */
+    protected ErrorCode $errorCode = ErrorCode::ProviderError;
+
+    /**
+     * The fields of the error code.
+     *
+     * @var array<string,mixed>
+     */
+    protected array $errorFields = [];
+
+    /**
+     * Error data: context for the humans who handle the error.
      *
      * @var array
      */
@@ -31,6 +47,30 @@ class ProvisionFunctionError extends ProviderJobError
     public static function create(string $message, ?Throwable $previous = null): self
     {
         return new self($message, $previous ? $previous->getCode() : 0, $previous);
+    }
+
+    /**
+     * Create an internal_error for an unexpected exception in a provider.
+     */
+    public static function internal(Throwable $previous): self
+    {
+        $error = new self('Internal provision provider error', (int)$previous->getCode(), $previous);
+        $error->errorCode = ErrorCode::InternalError;
+
+        return $error;
+    }
+
+    public function getErrorCode(): ErrorCode
+    {
+        return $this->errorCode;
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    public function getErrorFields(): array
+    {
+        return $this->errorFields;
     }
 
     public function withData($data = []): self

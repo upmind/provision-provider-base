@@ -1,8 +1,12 @@
 {
     "status": "error",
     "message": "Unknown provider function error",
-    "data": {
-        "0": "scalar"
+    "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": {
+            "0": "scalar"
+        }
     },
     "debug": {
         "0": "scalar"

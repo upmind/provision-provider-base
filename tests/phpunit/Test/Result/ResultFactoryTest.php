@@ -6,13 +6,18 @@ namespace Upmind\ProvisionBase\Test\Result;
 
 use Exception;
 use InvalidArgumentException;
+use DateTimeImmutable;
+use DateTimeZone;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
+use Upmind\ProvisionBase\Exception\ProviderRateLimitError;
 use Upmind\ProvisionBase\Exception\ProvisionFunctionError;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\ProviderJob;
+use Upmind\ProvisionBase\Result\ErrorCode;
 use Upmind\ProvisionBase\Result\Result;
 use Upmind\ProvisionBase\Result\ResultFactory;
 use Upmind\ProvisionBase\TestStub\ResultFixtures;
@@ -44,7 +49,8 @@ class ResultFactoryTest extends TestCase
         $result = ResultFactory::error('failed', ['a' => 1], ['b' => 2], ' id-1 ');
 
         $this->assertSame('Failed', $result->getMessage());
-        $this->assertSame(['a' => 1], $result->getData());
+        $this->assertNull($result->getData());
+        $this->assertSame(['code' => 'provider_error', 'data' => ['a' => 1]], $result->getError());
         $this->assertSame(['b' => 2, 'error_id' => 'id-1'], $result->getDebug());
         $this->assertSame('id-1', $result->getErrorId());
     }
@@ -60,6 +66,7 @@ class ResultFactoryTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertSame('Unexpected provider function output', $result->getMessage());
+        $this->assertSame('invalid_provider_output', $result->getErrorCode());
     }
 
     public function testMakeSetsExceptionFromDebugThrowable(): void
@@ -185,9 +192,137 @@ class ResultFactoryTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertSame('No', $result->getMessage());
-        $this->assertSame(['a' => 1], $result->getData());
+        $this->assertSame(['code' => 'provider_error', 'data' => ['a' => 1]], $result->getError());
         $this->assertSame(['b' => 2], $result->getDebug());
         $this->assertNull($result->getException());
+    }
+
+    public function testFromFunctionErrorHasCodeAndFields(): void
+    {
+        $retryAfter = new DateTimeImmutable('2030-01-02 03:04:05', new DateTimeZone('Europe/London'));
+
+        $result = ResultFactory::fromFunctionError(
+            ProviderRateLimitError::create(retryAfter: $retryAfter)->withData(['a' => 1])
+        );
+
+        $this->assertSame('Provider API rate limit reached', $result->getMessage());
+        $this->assertSame([
+            'code' => 'rate_limited',
+            'retry_after' => '2030-01-02T03:04:05Z',
+            'host' => null,
+            'data' => ['a' => 1],
+        ], $result->getError());
+    }
+
+    public function testErrorWithCodeAndFields(): void
+    {
+        $result = ResultFactory::error('m', code: ErrorCode::ConnectionError, fields: [
+            'reason' => 'connect',
+            'host' => null,
+        ]);
+
+        $this->assertSame(
+            ['code' => 'connection_error', 'reason' => 'connect', 'host' => null, 'data' => null],
+            $result->getError()
+        );
+    }
+
+    public function testErrorKeepsCategoryCode(): void
+    {
+        $result = ResultFactory::error(code: 'domains.transfer_locked');
+
+        $this->assertSame('domains.transfer_locked', $result->getErrorCode());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidErrorCodeProvider(): array
+    {
+        return [
+            'empty' => [''],
+            'upper case' => ['RateLimited'],
+            'space' => ['rate limited'],
+            'two dots' => ['a.b.c'],
+        ];
+    }
+
+    #[DataProvider('invalidErrorCodeProvider')]
+    public function testErrorReplacesInvalidCode(string $code): void
+    {
+        $this->assertSame('provider_error', ResultFactory::error(code: $code)->getErrorCode());
+    }
+
+    public function testErrorRemovesReservedAndNonStringFields(): void
+    {
+        $result = ResultFactory::error(data: ['a' => 1], code: ErrorCode::RateLimited, fields: [
+            'code' => 'x',
+            'data' => 'y',
+            0 => 'z',
+            'retry_after' => null,
+        ]);
+
+        $this->assertSame(
+            ['code' => 'rate_limited', 'retry_after' => null, 'data' => ['a' => 1]],
+            $result->getError()
+        );
+    }
+
+    public function testErrorMovesUnencodableDataToDebug(): void
+    {
+        $result = ResultFactory::error(data: ['a' => "\xB1\x31"]);
+
+        $this->assertNull($result->getError()['data']);
+        $this->assertSame('{"a":"\ufffd1"}', $result->getDebug()['invalid_error_data']);
+        $this->assertIsString(json_encode($result));
+    }
+
+    public function testOkIgnoresErrorCode(): void
+    {
+        $result = ResultFactory::make('ok', 'm', ['a' => 1], null, ErrorCode::RateLimited);
+
+        $this->assertNull($result->getError());
+        $this->assertSame(['a' => 1], $result->getData());
+    }
+
+    public function testFromArrayReadsError(): void
+    {
+        $result = ResultFactory::fromArray([
+            'status' => 'error',
+            'message' => 'm',
+            'data' => ['legacy' => 1],
+            'error' => ['code' => 'rate_limited', 'retry_after' => null, 'data' => ['a' => 1]],
+        ]);
+
+        $this->assertSame(
+            ['code' => 'rate_limited', 'retry_after' => null, 'data' => ['a' => 1]],
+            $result->getError()
+        );
+    }
+
+    public function testFromArrayMovesErrorResultDataToErrorData(): void
+    {
+        $result = ResultFactory::fromArray(['status' => 'error', 'message' => 'm', 'data' => ['a' => 1]]);
+
+        $this->assertSame(['code' => 'provider_error', 'data' => ['a' => 1]], $result->getError());
+    }
+
+    public function testFromArrayRoundTripsJson(): void
+    {
+        $result = ResultFactory::error('m', ['a' => 1], code: ErrorCode::RateLimited, fields: [
+            'retry_after' => '2030-01-01T00:00:00Z',
+            'host' => 'example.com',
+        ]);
+
+        $copy = ResultFactory::fromJson(json_encode($result));
+
+        $this->assertSame($result->getError(), $copy->getError());
+    }
+
+    public function testExceptionResultsAreInternalErrors(): void
+    {
+        $this->assertSame('internal_error', ResultFactory::fromException(new Exception())->getErrorCode());
+        $this->assertSame('internal_error', ResultFactory::fromProviderException(new Exception())->getErrorCode());
     }
 
     public function testWithErrorIdRemovesBlankId(): void

@@ -55,10 +55,12 @@ abstract class BaseCategory implements Contract\CategoryInterface
     }
 
     /**
-     * Throw an error to fail this provision function execution.
+     * Throw an error to fail this provision function execution. The error code
+     * is provider_error, unless $previous has a connection or HTTP error in its
+     * chain which has a system error code.
      *
      * @param string $message A user-friendly error message
-     * @param mixed[] $data JSONable data to be passed back to the System Client
+     * @param mixed[] $data JSONable context for the humans who handle the error. It becomes the error data.
      * @param mixed[] $debug JSONable debug data
      * @param Throwable $previous Previous exception, if any
      *

@@ -12,13 +12,15 @@ use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Exception\InvalidFunctionParameterDataException;
 use Upmind\ProvisionBase\Exception\ProvisionFunctionError;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionBase\Result\ErrorCode;
 use Upmind\ProvisionBase\Result\Result;
 use Upmind\ProvisionBase\Result\ResultFactory;
 use Upmind\ProvisionBase\TestStub\ResultFixtures as F;
 
 /**
  * Compares JSON output with fixtures captured from the ProviderResult class
- * before it was removed.
+ * before it was removed. The fixtures since gained the error key, and error
+ * data moved from data to error data.
  */
 class LegacyJsonParityTest extends TestCase
 {
@@ -197,7 +199,10 @@ class LegacyJsonParityTest extends TestCase
                 ), F::providerTrace());
                 $e->setErrorPrefix('parameters');
 
-                $result = ResultFactory::error($e->getMessage(), ['validation_errors' => $e->errors()]);
+                $result = ResultFactory::error($e->getMessage(), code: ErrorCode::InvalidParameters, fields: [
+                    'validation_errors' => $e->errors(),
+                    'error_codes' => $e->errorCodes(),
+                ]);
                 $result = ResultFactory::withProviderOutputDebug($result, null);
                 $result = ResultFactory::withProviderExceptionDebug($result, $e);
                 $result = ResultFactory::withProviderJobDebug($result, F::job('create'));
