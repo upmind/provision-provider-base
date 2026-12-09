@@ -65,6 +65,13 @@ All notable changes to the package will be documented in this file.
 - Add `CategoryRegisterInterface` and `ProviderRegisterInterface`
   - `Registry`, `Provider`, `FunctionRegister` and console commands now type hint these
     interfaces instead of the concrete register classes
+- Add function metadata in `Upmind\ProvisionBase\Registry\Metadata`
+  - `#[ProvisionFunction]` on a category method sets `effect`, `lifecycle`, `label` and `description`
+  - `FunctionRegister` has `getMetadata()`, `getLabel()`, `getDescription()`, `getEffect()` and `getLifecycle()`
+  - `Label::fromIdentifier()` makes the default label from the function name
+- Add `#[Unsupported]` for a provider method
+  - `ProviderRegisterInterface` has `getUnsupportedFunctions()` and `supportsFunction()`
+  - A job for an unsupported function returns the error "Operation not supported" and does not call the method
 
 ## v4.3.4 - 2025-12-22
 

@@ -126,6 +126,21 @@ class ProviderJob
     }
 
     /**
+     * Reject a function that the provider marks as unsupported.
+     *
+     * @throws ProvisionFunctionError
+     */
+    protected function rejectUnsupportedFunction(): void
+    {
+        $unsupported = $this->getProvider()->getRegister()->getUnsupportedFunctions();
+
+        if (array_key_exists($this->function, $unsupported)) {
+            throw ProvisionFunctionError::create('Operation not supported')
+                ->withData(array_filter(['reason' => $unsupported[$this->function]]));
+        }
+    }
+
+    /**
      * Validate this provider job's parameter data.
      *
      * @throws InvalidFunctionParameterDataException
@@ -205,6 +220,9 @@ class ProviderJob
         $executeStartTime = microtime(true);
 
         try {
+            //do not call a function that the provider does not support
+            $this->rejectUnsupportedFunction();
+
             //validate parameter data
             $this->validateParameterData();
 

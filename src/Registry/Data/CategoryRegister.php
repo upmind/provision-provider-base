@@ -11,6 +11,7 @@ use Upmind\ProvisionBase\Provider\Contract\CategoryInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
 use Upmind\ProvisionBase\Registry\Data\Contract\ProviderRegisterInterface;
+use Upmind\ProvisionBase\Registry\Metadata\ProvisionFunction;
 
 /**
  * Register for a provision category.
@@ -124,7 +125,8 @@ class CategoryRegister extends ClassRegister implements CategoryRegisterInterfac
                         $method->getName(),
                         $this->getMethodParameterDataSetClass($method),
                         $this->getMethodReturnDataSetClass($method),
-                        $this
+                        $this,
+                        $this->getMethodMetadata($method)
                     );
                 });
         }
@@ -193,6 +195,18 @@ class CategoryRegister extends ClassRegister implements CategoryRegisterInterfac
         }
 
         parent::checkChild($child);
+    }
+
+    /**
+     * Get the function metadata that the given method declares, if any.
+     */
+    protected function getMethodMetadata(ReflectionMethod $method): ?ProvisionFunction
+    {
+        foreach ($method->getAttributes(ProvisionFunction::class) as $attribute) {
+            return $attribute->newInstance();
+        }
+
+        return null;
     }
 
     /**

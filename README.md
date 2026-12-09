@@ -200,6 +200,86 @@ class ProviderFoo extends HelloWorldCategory implements ProviderInterface
 }
 ```
 
+### Function Metadata
+
+A category can describe each provision function with the
+[ProvisionFunction](./src/Registry/Metadata/ProvisionFunction.php) attribute.
+The registry reads it. An application can use it to suggest defaults, e.g.,
+which function to run when an order activates, or who can run a function.
+
+```php
+<?php
+
+use Upmind\ProvisionBase\Registry\Metadata\Effect;
+use Upmind\ProvisionBase\Registry\Metadata\Lifecycle;
+use Upmind\ProvisionBase\Registry\Metadata\ProvisionFunction;
+
+abstract class Category extends BaseCategory
+{
+    #[ProvisionFunction(
+        effect: Effect::Write,
+        lifecycle: Lifecycle::Setup,
+        description: 'Create a hosting account for a new order.',
+    )]
+    abstract public function create(CreateParams $params): AccountInfo;
+
+    #[ProvisionFunction(
+        effect: Effect::Read,
+        label: 'Get account information',
+    )]
+    abstract public function getInfo(AccountUsername $params): AccountInfo;
+
+    #[ProvisionFunction(effect: Effect::Destructive, lifecycle: Lifecycle::Terminate)]
+    abstract public function terminate(AccountUsername $params): EmptyResult;
+}
+```
+
+| Argument | Values | Meaning |
+|---|---|---|
+| `effect` | `Effect::Read`, `Effect::Write`, `Effect::Destructive` | What the function does to the service. `Destructive` cannot be undone. |
+| `lifecycle` | `Lifecycle::Setup`, `Renew`, `Change`, `Suspend`, `Unsuspend`, `Terminate`, or none | The lifecycle stage that the function does. |
+| `label` | Plain text | Display name. The default comes from the function name: `changePackage` gives "Change package". |
+| `description` | Plain text | What the function does. |
+
+A provider marks a function that it does not support with the
+[Unsupported](./src/Registry/Metadata/Unsupported.php) attribute. A job for
+the function returns the error "Operation not supported" and does not call the
+method.
+
+```php
+<?php
+
+use Upmind\ProvisionBase\Registry\Metadata\Unsupported;
+
+class Provider extends Category implements ProviderInterface
+{
+    #[Unsupported('This platform has no reseller accounts.')]
+    public function grantReseller(GrantResellerParams $params): ResellerPrivileges
+    {
+        $this->errorResult('Operation not supported');
+    }
+}
+```
+
+Read the metadata from the registry:
+
+```php
+<?php
+
+$category = Upmind\ProvisionBase\Registry\Registry::getInstance()->getCategory('shared-hosting');
+
+$function = $category->getFunction('create');
+$function->getLabel();       // => 'Create'
+$function->getDescription(); // => 'Create a hosting account for a new order.'
+$function->getEffect();      // => Effect::Write
+$function->getLifecycle();   // => Lifecycle::Setup
+
+$provider = $category->getProvider('example');
+$provider->supportsFunction('grantReseller'); // => false
+$provider->getUnsupportedFunctions();
+// => ['grantReseller' => 'This platform has no reseller accounts.']
+```
+
 ### Registering Categories and Providers
 
 Categories and Providers are registered in a laravel application in the boot()
