@@ -36,7 +36,7 @@ sub-dependency of a provision category/provider library such as
 
 ## Requirements
 
-- PHP 8.3, 8.4, 8.5 or 8.6
+- PHP 8.4, 8.5 or 8.6
 - Laravel 13 (`illuminate/*` ^13.0)
 - Guzzle 8
 
@@ -53,7 +53,7 @@ The package provides samples of Dockerfile files to support local development an
 To use them, you need to have Docker and Docker Compose installed on your machine.
 
 A `Makefile` is provided to simplify the usage of the docker-compose files.
-  - `make setup-php83`, `make setup-php84` or `make setup-php85` sets up the development environment for that PHP version.
+  - `make setup-php84`, `make setup-php85` or `make setup-php86` sets up the development environment for that PHP version.
   - `make static-analysis` runs the static analysis.
 
 ## Usage

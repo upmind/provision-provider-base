@@ -4,7 +4,7 @@ All notable changes to the package will be documented in this file.
 
 ## Unreleased
 
-- Require PHP 8.3; support PHP 8.3, 8.4, 8.5 and 8.6
+- Require PHP 8.4; support PHP 8.4, 8.5 and 8.6
 - Require Laravel 13 (`illuminate/*` ^13.0)
 - Require `guzzlehttp/guzzle` ^8.0
 - Require `league/iso3166` ^4.0 and `psr/log` ^3.0
