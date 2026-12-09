@@ -33,6 +33,14 @@ final class RegistryError extends \LogicException implements ProvisionException
         return new static("Provision Provider {$provider} is not a subclass of Category {$category}");
     }
 
+    /**
+     * @param string[] $problems Messages of the data set type check
+     */
+    public static function forDataSetTypeProblems(array $problems): self
+    {
+        return new static(implode(' ', $problems));
+    }
+
     public static function forUninstantiableProviderClass($class): self
     {
         return new static("Provision Provider {$class} is not instantiable");

@@ -72,6 +72,22 @@ All notable changes to the package will be documented in this file.
 - Add `#[Unsupported]` for a provider method
   - `ProviderRegisterInterface` has `getUnsupportedFunctions()` and `supportsFunction()`
   - A job for an unsupported function returns the error "Operation not supported" and does not call the method
+- Add data sets with declared properties
+  - A field is a `public protected(set)` property with the `#[Validate]` attribute
+  - An assignment to a declared property throws `Error`
+  - `#[Each]` gives the rules or the data set class of each array item
+  - A property with a data set type is a nested data set
+  - `DataSet::rules()` is no longer abstract. A class with a `rules()` method works as before
+- Convert the values of declared `bool`, `int` and `float` properties to the declared type
+  - Validation uses the values as sent. `raw()` returns the values as sent
+  - `toArray()` returns the converted values, for a data set with declared properties only
+- Add `TypeCheck`, which reports a declared property whose type does not agree with its rules
+  - It also reports a property with an attribute that is not public, a `private(set)` property, a
+    default value and an attribute on a class with a `rules()` method
+  - The registry throws `RegistryError` for such a data set
+- Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
+  - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getIdentifier()`, `getLabel()` and `getDescription()`
+- Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
 
 ## v4.3.4 - 2025-12-22
 

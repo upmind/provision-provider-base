@@ -559,27 +559,24 @@ $result = ResultFactory::fromJson($json);
 
 ## Data Sets
 
-Provision function parameter and return values, as well as provision provider
-configuration values, are described and encapsulated within self-validating
-data set objects.
+Data set objects hold the parameters and return values of provision functions,
+and the configuration of a provider. A data set validates itself.
 
-These are classes which extend the base [DataSet](./src/Provider/DataSet/DataSet.php)
-and must simply implement the abstract public static `rules()` method, returning
-a [Rules](./src/Provider/DataSet/Rules.php) object.
+A data set is a class that extends [DataSet](./src/Provider/DataSet/DataSet.php).
+Each field is a public typed property with attributes:
 
-Data sets validate themselves before any data can be returned from them, thus
-ensuring that any given DataSet instance always contains valid data. If a
-data set contains invalid data at the point which any values are attempted to be
-taken from them, an [InvalidDataSetException](./src/Exception/InvalidDataSetException.php)
-will be thrown, containing validation errors in the usual laravel format.
+| Attribute | On | Purpose |
+|---|---|---|
+| [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules of the field. |
+| [Each](./src/Provider/DataSet/Each.php) | Array property | The rules of each item, or the data set class of each item. |
+| [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
+| [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label, description and stable identifier of the data set. |
 
-It is not necessary to call `->validate()` on data sets within your provider
-code yourself, because this will be done in the ProviderFactory and ProviderJob
-objects before the data sets are fed into your provider class/code.
-
-See the example below defining PersonData which contains the parameters for the
-HelloWorld::greeting() provision function. The same approach can be used to
-define the structure of a provider's configuration data:
+A data set validates its data before it gives a value. If the data is invalid,
+the first read of a property throws an
+[InvalidDataSetException](./src/Exception/InvalidDataSetException.php) with the
+validation errors. Provider code does not call `validate()`: ProviderFactory
+and ProviderJob validate each data set before the provider receives it.
 
 ##### Example Parameter Data Set
 
@@ -591,31 +588,107 @@ declare(strict_types=1);
 namespace Upmind\ProvisionExample\Category\HelloWorld\Data;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
-use Upmind\ProvisionBase\Provider\DataSet\Rules;
+use Upmind\ProvisionBase\Provider\DataSet\Validate;
+use Upmind\ProvisionBase\Registry\Metadata\DataSetInfo;
+use Upmind\ProvisionBase\Registry\Metadata\Field;
 
-/**
- * Data set encapsulating a person.
- *
- * @property-read string $name Name of the person
- */
+#[DataSetInfo(description: 'The person to greet.')]
 class PersonData extends DataSet
 {
-    public static function rules(): Rules
-    {
-        return new Rules([
-            'name' => ['required', 'string'],
-        ]);
-    }
+    #[Field(description: 'Name of the person.')]
+    #[Validate('required', 'string')]
+    public protected(set) string $name;
+
+    #[Field(label: 'Formal greeting', description: 'Use a formal greeting.')]
+    #[Validate('nullable', 'boolean')]
+    public protected(set) ?bool $formal;
 }
 ```
 
-For provision function return data, there is an alternative base [ResultData](./src/Provider/DataSet/ResultData.php)
-class you can extend from which provides convenience methods for optionally
-setting a [Result](./src/Result/Result.php) success message and/or debug
-data which you can see in action in the Foo provider [above](#example-provider).
+Declare each property as `public protected(set)`. Code can read a property. An
+assignment to a property throws an `Error`. A label is optional:
+`package_name` gives "Package name".
 
-See the example below defining Greeting which contains the return data of the
-HelloWorld::greeting() provision function:
+A plain `public` property also works. An IDE and static analysis then do not
+report an assignment from outside the class.
+
+### Types and Rules
+
+The rules validate the value as sent. The property then gives the value in its
+declared type:
+
+| Type | Rule | Sent | Read from the property |
+|---|---|---|---|
+| `bool` | `boolean` | `true`, `1`, `"1"` | `true` |
+| `bool` | `boolean` | `false`, `0`, `"0"` | `false` |
+| `bool` | `accepted` | `"yes"`, `"on"`, `"true"` | `true` |
+| `bool` | `declined` | `"no"`, `"off"`, `"false"` | `false` |
+| `int` | `integer` | `"2083"` | `2083` |
+| `float` | `numeric` | `10`, `"10"` | `10.0` |
+
+A value of any other type stays as sent, also for a union type such as
+`string|int|null`.
+
+- `raw()` returns the values as sent.
+- `toArray()` returns the converted values.
+
+The type of a property must agree with its rules. The registry reports an
+error for a data set that breaks these rules:
+
+- A `bool` property has `boolean`, `accepted` or `declined`.
+- An `int` property has `integer`.
+- A `float` property has `numeric`, `decimal` or `integer`.
+- An `array` property has `array` or `list`.
+- A property that is not nullable has `required`. A conditional rule such as
+  `required_if` is not sufficient.
+- A property with a data set attribute is public and is not static.
+- A public property is not `private(set)`.
+- A property has no default value other than `null`.
+- A class with a `rules()` method has no data set attributes on its properties.
+
+[TypeCheck](./src/Provider/DataSet/TypeCheck.php) returns the problems of a
+class, e.g., for a test.
+
+### Nested Data Sets
+
+To nest one data set, use its class as the property type. To nest a list of
+data sets, use an `array` property with the `Each` attribute. Add a `@var`
+docblock so that an IDE and static analysis know the item type. Use `list<>`
+with the `list` rule, and `array<>` with the `array` rule.
+
+```php
+<?php
+
+class RegisterParams extends DataSet
+{
+    #[Validate('required_without:registrant_id')]
+    public protected(set) ?Registrant $registrant;
+
+    /**
+     * @var list<NameServer>
+     */
+    #[Validate('required', 'list', 'max:5')]
+    #[Each(NameServer::class)]
+    public protected(set) array $nameservers;
+
+    /**
+     * @var list<string>|null
+     */
+    #[Validate('nullable', 'list')]
+    #[Each('string', 'max:20')]
+    public protected(set) ?array $tags;
+}
+```
+
+### Return Data Sets
+
+For the return data of a provision function, extend
+[ResultData](./src/Provider/DataSet/ResultData.php). It can also set the
+success message and debug data of the [Result](./src/Result/Result.php), as
+the Foo provider [above](#example-provider) does.
+
+A class sets its own values with `setValue()`. The data set validates again on
+the next read.
 
 ##### Example Return Data Set
 
@@ -627,26 +700,44 @@ declare(strict_types=1);
 namespace Upmind\ProvisionExample\Category\HelloWorld\Data;
 
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
-use Upmind\ProvisionBase\Provider\DataSet\Rules;
+use Upmind\ProvisionBase\Provider\DataSet\Validate;
+use Upmind\ProvisionBase\Registry\Metadata\Field;
+
+class Greeting extends ResultData
+{
+    #[Field(description: 'The greeting sentence.')]
+    #[Validate('required', 'string')]
+    public protected(set) string $sentence;
+
+    public function setSentence(string $sentence): static
+    {
+        $this->setValue('sentence', $sentence);
+
+        return $this;
+    }
+}
+```
+
+### Data Sets with a `rules()` Method
+
+A data set can declare a public static `rules()` method in place of
+properties. The method returns a [Rules](./src/Provider/DataSet/Rules.php)
+object. Such a data set has no type conversion and no field metadata:
+`toArray()` returns the values as sent.
+
+```php
+<?php
 
 /**
- * Data set encapsulating a greeting.
- *
- * @property-read string $sentence Greeting sentence
+ * @property-read string $name Name of the person
  */
-class Greeting extends ResultData
+class PersonData extends DataSet
 {
     public static function rules(): Rules
     {
         return new Rules([
-            'sentence' => ['required', 'string'],
+            'name' => ['required', 'string'],
         ]);
-    }
-
-    public function setSentence(string $sentence): self
-    {
-        $this->setValue('sentence', $sentence);
-        return $this;
     }
 }
 ```

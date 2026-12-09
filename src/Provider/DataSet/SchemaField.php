@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Upmind\ProvisionBase\Provider\DataSet;
+
+use Upmind\ProvisionBase\Registry\Metadata\Field;
+
+/**
+ * One declared property of a data set.
+ */
+final class SchemaField
+{
+    /**
+     * @param string $name Property name
+     * @param string|null $type Name of the declared type, or null for no type, `mixed` or a union
+     * @param bool $nullable True if the property accepts null
+     * @param string[] $rules Validation rules, with the nested data set class if any
+     * @param string[]|null $each Validation rules of each array item, if any
+     * @param Field|null $metadata Field metadata, if any
+     */
+    public function __construct(
+        public readonly string $name,
+        public readonly ?string $type,
+        public readonly bool $nullable,
+        public readonly array $rules,
+        public readonly ?array $each,
+        public readonly ?Field $metadata,
+    ) {
+    }
+
+    /**
+     * Determine whether the declared type is a data set class.
+     */
+    public function isDataSet(): bool
+    {
+        return $this->type !== null && is_subclass_of($this->type, DataSet::class);
+    }
+
+    /**
+     * Get the names of the validation rules, without parameters.
+     *
+     * @return string[]
+     */
+    public function ruleNames(): array
+    {
+        return array_map(
+            static fn (string $rule): string => str_replace('-', '_', explode(':', $rule, 2)[0]),
+            $this->rules
+        );
+    }
+}
