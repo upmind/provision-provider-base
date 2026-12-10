@@ -570,7 +570,7 @@ attributes give the rest:
 |---|---|---|
 | [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules that the type does not give. |
 | [ValidateEach](./src/Provider/DataSet/ValidateEach.php) | Array property | The rules of each item, or the data set class of each item. |
-| [Options](./src/Provider/DataSet/Options.php) | Property | The values that the field accepts, with a label for each value. |
+| [FieldOptions](./src/Provider/DataSet/FieldOptions.php) | Property | The values that the field accepts, with a label for each value. |
 | [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
 | [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label and description of the data set. |
 
@@ -690,27 +690,27 @@ The registry reports an error for a data set that breaks these rules:
 - A public property is not `private(set)`.
 - A property has no default value other than `null`.
 - A class with a `rules()` method has no data set attributes on its properties.
-- A property with `Options` has values, and has no `in` rule of its own.
+- A property with `FieldOptions` has values, and has no `in` rule of its own.
 
 [TypeCheck](./src/Provider/DataSet/TypeCheck.php) returns the problems of a
 class, e.g., for a test.
 
 ### Options
 
-For a field with a fixed list of values, use the `Options` attribute. It gives
+For a field with a fixed list of values, use the `FieldOptions` attribute. It gives
 the `in` rule, and a label for each value.
 
 ```php
-#[Options(new Option('monthly', 'Per month'), new Option('4wd', '4-Wheel Drive'))]
+#[FieldOptions(new Option('monthly', 'Per month'), new Option('4wd', '4-Wheel Drive'))]
 public protected(set) string $plan;
 
-#[Options('ssh', 'ftp')]
+#[FieldOptions('ssh', 'ftp')]
 public protected(set) ?string $protocol;
 
 /**
  * @var list<string>|null
  */
-#[Options('read', 'write')]
+#[FieldOptions('read', 'write')]
 public protected(set) ?array $permissions;
 ```
 
@@ -723,7 +723,7 @@ public protected(set) ?array $permissions;
 - On an `array` property, the options apply to each item.
 
 `FieldRegister::getOptions()` returns the values and labels. For a field with
-an `in` rule and no `Options` attribute, it returns the values with default
+an `in` rule and no `FieldOptions` attribute, it returns the values with default
 labels.
 
 ### Nested Data Sets

@@ -15,8 +15,8 @@ use TypeError;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\Option;
-use Upmind\ProvisionBase\Provider\DataSet\Options;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
@@ -556,16 +556,16 @@ class DeclaredDataSetTest extends TestCase
     {
         $this->assertSame(
             [['value' => 'monthly', 'label' => 'Per month'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
-            (new Options(new Option('monthly', 'Per month'), new Option('4wd', label: '4-Wheel Drive')))->options
+            (new FieldOptions(new Option('monthly', 'Per month'), new Option('4wd', label: '4-Wheel Drive')))->options
         );
         $this->assertSame(
             [['value' => 'ssh', 'label' => 'SSH'], ['value' => 'per_month', 'label' => 'Per month']],
-            (new Options('ssh', new Option('per_month')))->options,
+            (new FieldOptions('ssh', new Option('per_month')))->options,
             'A value and an option with no label have the default label'
         );
         $this->assertSame(
             [['value' => '0', 'label' => 'No'], ['value' => '1', 'label' => 'Yes']],
-            (new Options(new Option(0, 'No'), new Option(1, 'Yes')))->options
+            (new FieldOptions(new Option(0, 'No'), new Option(1, 'Yes')))->options
         );
     }
 
@@ -573,15 +573,18 @@ class DeclaredDataSetTest extends TestCase
     {
         $this->expectException(TypeError::class);
 
-        new Options(...[['ssh', 'ftp']]);
+        new FieldOptions(...[['ssh', 'ftp']]);
     }
 
     public function testOptionRuleQuotesAValueThatNeedsIt(): void
     {
-        $options = new Options('a', 'b,c', 'say "hi"', '');
+        $options = new FieldOptions('a', 'b,c', 'say "hi"', '');
 
         $this->assertSame('in:a,"b,c","say ""hi""",""', $options->rule());
-        $this->assertSame(['a', 'b,c', 'say "hi"', ''], array_column(Options::fromRules([$options->rule()]), 'value'));
+        $this->assertSame(
+            ['a', 'b,c', 'say "hi"', ''],
+            array_column(FieldOptions::fromRules([$options->rule()]), 'value')
+        );
     }
 
     public function testTypeCheckAcceptsTypesThatAgreeWithTheRules(): void
@@ -600,7 +603,7 @@ class DeclaredDataSetTest extends TestCase
                 Mismatched::class . '::$note is not nullable but its rules do not require a value.',
                 Mismatched::class . '::$tags has item rules but its type is not array.',
                 Mismatched::class . '::$plan has options and an in rule. Use one of them.',
-                Mismatched::class . '::$protocol has an Options attribute with no values.',
+                Mismatched::class . '::$protocol has a FieldOptions attribute with no values.',
             ],
             TypeCheck::problems(Mismatched::class)
         );

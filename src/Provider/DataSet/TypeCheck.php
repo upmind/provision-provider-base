@@ -90,7 +90,7 @@ final class TypeCheck
             }
 
             if ($field->options === []) {
-                $problems[] = sprintf('%s::$%s has an Options attribute with no values.', $class, $field->name);
+                $problems[] = sprintf('%s::$%s has a FieldOptions attribute with no values.', $class, $field->name);
             }
 
             $optionRules = $field->type === 'array' ? SchemaField::namesOf($field->each ?? []) : $rules;
@@ -226,7 +226,7 @@ final class TypeCheck
 
     private static function hasAttribute(ReflectionProperty $property): bool
     {
-        foreach ([Validate::class, ValidateEach::class, Options::class, Field::class] as $attribute) {
+        foreach ([Validate::class, ValidateEach::class, FieldOptions::class, Field::class] as $attribute) {
             if ($property->getAttributes($attribute)) {
                 return true;
             }

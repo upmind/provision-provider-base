@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\TestStub\Declared;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
-use Upmind\ProvisionBase\Provider\DataSet\Options;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\Validate;
 use Upmind\ProvisionBase\Provider\DataSet\ValidateEach;
 
@@ -27,9 +27,9 @@ class Mismatched extends DataSet
     public protected(set) ?string $tags;
 
     #[Validate('in:a,b')]
-    #[Options('a', 'b')]
+    #[FieldOptions('a', 'b')]
     public protected(set) ?string $plan;
 
-    #[Options]
+    #[FieldOptions]
     public protected(set) ?string $protocol;
 }

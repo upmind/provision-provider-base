@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\TestStub\Declared;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\Option;
-use Upmind\ProvisionBase\Provider\DataSet\Options;
 use Upmind\ProvisionBase\Provider\DataSet\Validate;
 use Upmind\ProvisionBase\Provider\DataSet\ValidateEach;
 
@@ -52,20 +52,20 @@ class Inferred extends DataSet
      */
     public $note;
 
-    #[Options('monthly', new Option('4wd', '4-Wheel Drive'))]
+    #[FieldOptions('monthly', new Option('4wd', '4-Wheel Drive'))]
     public protected(set) string $plan;
 
-    #[Options('ssh', 'ftp', 'TLSv1.2')]
+    #[FieldOptions('ssh', 'ftp', 'TLSv1.2')]
     public protected(set) ?string $protocol;
 
     /**
      * @var list<string>|null
      */
     #[Validate('max:2')]
-    #[Options('read', 'write')]
+    #[FieldOptions('read', 'write')]
     public protected(set) ?array $permissions;
 
-    #[Options(new Option(1, 'One'), new Option(2, 'Two'))]
+    #[FieldOptions(new Option(1, 'One'), new Option(2, 'Two'))]
     public protected(set) ?int $level;
 
     #[Validate('in:a,b')]

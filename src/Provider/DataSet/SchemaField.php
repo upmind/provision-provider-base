@@ -18,7 +18,7 @@ final class SchemaField
      * @param string[] $rules Validation rules, with the rules that the type and the options give
      * @param string[]|null $each Validation rules of each array item, if any
      * @param Field|null $metadata Field metadata, if any
-     * @param list<array{value: string, label: string}>|null $options Options of the `Options` attribute, if any
+     * @param list<array{value: string, label: string}>|null $options Options of the `FieldOptions` attribute, if any
      */
     public function __construct(
         public readonly string $name,

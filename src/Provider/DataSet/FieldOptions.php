@@ -11,12 +11,12 @@ use Upmind\ProvisionBase\Registry\Metadata\Label;
  * The values that a data set property accepts, with a label for each value.
  * On an array property, the values that each item accepts.
  *
- * Give each value as it is, e.g., `#[Options('ssh', 'ftp')]`, or as an
- * `Option` with a label, e.g., `#[Options(new Option('4wd', '4-Wheel Drive'))]`.
+ * Give each value as it is, e.g., `#[FieldOptions('ssh', 'ftp')]`, or as an
+ * `Option` with a label, e.g., `#[FieldOptions(new Option('4wd', '4-Wheel Drive'))]`.
  * The data set adds the `in` rule.
  */
 #[Attribute(Attribute::TARGET_PROPERTY)]
-final class Options
+final class FieldOptions
 {
     /**
      * @var list<array{value: string, label: string}>

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 /**
- * One value of the `Options` attribute, with its label.
+ * One value of the `FieldOptions` attribute, with its label.
  */
 final class Option
 {

@@ -9,7 +9,7 @@ use ReflectionClass;
 use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\EmptyData;
-use Upmind\ProvisionBase\Provider\DataSet\Options;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Provider\DataSet\Rules;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
@@ -193,7 +193,9 @@ class DataSetRegister implements RegisterInterface
                 $this->fields[$field->name] = new FieldRegister(
                     $field->name,
                     $field->metadata,
-                    $field->options ?: Options::fromRules($field->rules) ?? Options::fromRules($field->each ?? [])
+                    $field->options
+                        ?: FieldOptions::fromRules($field->rules)
+                        ?? FieldOptions::fromRules($field->each ?? [])
                 );
             }
 
@@ -205,7 +207,8 @@ class DataSetRegister implements RegisterInterface
                     $this->fields[$name] ??= new FieldRegister(
                         $name,
                         null,
-                        Options::fromRules($rules->raw($name)) ?? Options::fromRules($rules->raw($name . '.*'))
+                        FieldOptions::fromRules($rules->raw($name))
+                            ?? FieldOptions::fromRules($rules->raw($name . '.*'))
                     );
                 }
             }

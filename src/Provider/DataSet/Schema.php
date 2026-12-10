@@ -149,7 +149,7 @@ final class Schema
         }
 
         $options = null;
-        foreach ($property->getAttributes(Options::class) as $attribute) {
+        foreach ($property->getAttributes(FieldOptions::class) as $attribute) {
             $options = $attribute->newInstance();
         }
 
