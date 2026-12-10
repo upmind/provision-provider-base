@@ -265,12 +265,25 @@ class DeclaredDataSetTest extends TestCase
         $account = new Account(['username' => 'bob', 'port' => 1, 'domain' => null, 'tags' => []]);
 
         $this->assertTrue(isset($account->username));
-        $this->assertTrue(isset($account->domain), 'A key with a null value is set, as in has()');
+        $this->assertFalse(isset($account->domain), 'A null value is not set, as for a PHP property');
+        $this->assertTrue($account->has('domain'));
         $this->assertFalse(isset($account->disk_gb));
         $this->assertFalse(isset($account->primary_ns->host));
         $this->assertTrue(empty($account->tags));
         $this->assertFalse(empty($account->username));
         $this->assertSame('none', $account->disk_gb ?? 'none');
+        $this->assertSame('none', $account->domain ?? 'none');
+    }
+
+    public function testIssetWithArrayAccessReadsTheValues(): void
+    {
+        $account = new Account(['username' => 'bob', 'port' => 1, 'domain' => null, 'tags' => []]);
+
+        $this->assertTrue(isset($account['username']));
+        $this->assertFalse(isset($account['domain']), 'A null value is not set, as for a PHP array');
+        $this->assertFalse(isset($account['disk_gb']));
+        $this->assertTrue(empty($account['tags']));
+        $this->assertSame('none', $account['domain'] ?? 'none');
     }
 
     public function testOutsideCodeCannotUnsetAProperty(): void

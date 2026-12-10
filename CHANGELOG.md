@@ -88,6 +88,8 @@ All notable changes to the package will be documented in this file.
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
   - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getIdentifier()`, `getLabel()` and `getDescription()`
 - Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
+- Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
+  - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value
 
 ## v4.3.4 - 2025-12-22
 

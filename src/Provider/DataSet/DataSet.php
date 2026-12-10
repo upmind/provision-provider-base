@@ -182,7 +182,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Determine whether the data set contains the given value by key.
+     * Determine whether the data set contains the given key. A null value counts.
      *
      * @param string $key Key of the value to be checked
      *
@@ -383,8 +383,8 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Determine whether the data set contains the given value using array access
-     * syntax.
+     * Determine whether the data set has a value that is not null, using array
+     * access syntax. This is the meaning of `isset()`. `has()` is also true for null.
      *
      * @param string $offset
      *
@@ -392,7 +392,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function offsetExists($offset): bool
     {
-        return $this->has($offset);
+        return isset($this->values[$offset]);
     }
 
     /**
@@ -426,8 +426,8 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Determine whether the data set contains the given value using object
-     * property access syntax.
+     * Determine whether the data set has a value that is not null, using object
+     * property access syntax. This is the meaning of `isset()`. `has()` is also true for null.
      *
      * @param string $key
      *
@@ -435,7 +435,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function __isset($key): bool
     {
-        return $this->has($key);
+        return isset($this->values[$key]);
     }
 
     /**
