@@ -141,6 +141,7 @@ final class SupportedRules
         'domain_name',
         'international_phone',
         'step',
+        'type',
     ];
 
     /**

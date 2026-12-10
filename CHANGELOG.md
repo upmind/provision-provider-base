@@ -106,6 +106,9 @@ All notable changes to the package will be documented in this file.
   - `string`, `bool`, `int`, `float` and `array` give `string`, `boolean`, `integer`, `numeric` and `array`
   - A rule of `#[Validate]` that does the same job replaces the inferred rule, e.g., `present` or `list`
   - A `bool` property always has `boolean`. `accepted`, `declined`, `accepted_if` and `declined_if` add to it
+  - A union type gives the `type` rule, e.g., `string|int` gives `type:string,integer`
+- Add the `type` rule. Its parameters are type rules: `string`, `integer`, `numeric`, `boolean` and `array`.
+  A value passes if it passes one of them
 - Add `#[FieldOptions]`, which gives the `in` rule of a field and a label for each value
   - Each argument is a value or an `Option` with a value and a label
   - Add `FieldRegister::getOptions()`. A field with an `in` rule has options with default labels

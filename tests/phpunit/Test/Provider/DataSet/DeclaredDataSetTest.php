@@ -85,7 +85,7 @@ class DeclaredDataSetTest extends TestCase
 
         $this->assertSame(['required', 'string'], $rules['username']);
         $this->assertSame(['required', 'integer', 'min:1'], $rules['port']);
-        $this->assertSame(['nullable'], $rules['customer_id']);
+        $this->assertSame(['nullable', 'type:string,integer'], $rules['customer_id']);
     }
 
     public function testNestedDataSetTypeGivesTheNestedRule(): void
@@ -419,12 +419,36 @@ class DeclaredDataSetTest extends TestCase
         $this->assertSame(['terms'], $this->errorsOf($free('yes')), 'boolean applies with no condition');
     }
 
-    public function testUnionTypeGivesThePresenceRuleOnly(): void
+    public function testUnionTypeGivesTheTypeRule(): void
     {
         $rules = Inferred::rules()->raw();
 
-        $this->assertSame(['required'], $rules['customer_id']);
-        $this->assertSame(['nullable'], $rules['reference']);
+        $this->assertSame(['required', 'type:string,integer'], $rules['customer_id']);
+        $this->assertSame(['nullable', 'type:string,integer'], $rules['reference']);
+    }
+
+    public function testUnionTypeRejectsAValueOfAnotherType(): void
+    {
+        $valid = [
+            'username' => 'bob',
+            'port' => 2083,
+            'sandbox' => false,
+            'terms' => true,
+            'tags' => [],
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+        ];
+
+        foreach ([5, '0042'] as $id) {
+            $data = new Inferred($valid + ['customer_id' => $id]);
+
+            $this->assertSame([], $this->errorsOf($data));
+            $this->assertSame($id, $data->customer_id);
+        }
+
+        foreach ([[1], 5.5, false] as $id) {
+            $this->assertSame(['customer_id'], $this->errorsOf(new Inferred($valid + ['customer_id' => $id])));
+        }
     }
 
     public function testPropertyWithoutATypeGivesNoRules(): void

@@ -666,8 +666,11 @@ declared type:
 | `float` | `numeric` | `10`, `"10"` | `10.0` |
 | Nullable, not `string`, e.g., `?int` | `nullable` | `""` | `null` |
 
-A value of any other type stays as sent, also for a union type such as
-`string|int|null`.
+A value of any other type stays as sent.
+
+A union type keeps a value of one of its types, e.g., `"0042"` and `42` for
+`string|int`. Any other value that the rules accept converts to a type of the
+union, e.g., `"5"` gives `5` for `int|float`.
 
 The validator does not apply the rules of an optional field to an empty
 string. Thus an empty string is null for a nullable type that cannot hold a
@@ -709,8 +712,10 @@ The type of a property gives rules. Add only the other rules with `Validate`.
 | `array` | `array` |
 | A data set class | The nested data set |
 
-A union type gives `required` or `nullable` only. A property with no type, or
-with the `mixed` type, gives no rules.
+A union type gives the `type` rule, with the rule of each of its types as a
+parameter: `string|int` gives `type:string,integer`. A value passes if it
+passes one of these rules. A property with no type, or with the `mixed` type,
+gives no rules.
 
 `DataSet::rules()` returns the full rules, with the rules from the type first.
 
@@ -969,6 +974,8 @@ The behaviour of a migrated class changes in these ways:
   the type that agrees with the rule, e.g., `?float`.
 - A `bool` property with `accepted` or `declined` rejects `"yes"`, `"on"`,
   `"true"`, `"no"`, `"off"` and `"false"`, because it also has `boolean`.
+- A union type adds the `type` rule: `string|int` rejects an array and a
+  float.
 - A property that is not nullable needs a rule that requires a value. A field
   with `sometimes` or `required_if` needs a nullable type.
 - A field with the name of a property of a parent class cannot be a declared

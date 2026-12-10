@@ -95,6 +95,37 @@ class CoercionTest extends TestCase
         $this->assertSame([true, null], Coercion::field([1, ''], $fields['flags']));
     }
 
+    public function testUnionKeepsAValueOfOneOfItsTypes(): void
+    {
+        $this->assertSame('5', Coercion::union('5', ['string', 'int']));
+        $this->assertSame(5, Coercion::union(5, ['string', 'int']));
+        $this->assertSame([1], Coercion::union([1], ['string', 'array']));
+        $this->assertNull(Coercion::union(null, ['string', 'int'], true));
+    }
+
+    public function testUnionConvertsAnyOtherValueThatItsRulesAccept(): void
+    {
+        $this->assertSame(5, Coercion::union('5', ['int', 'float']));
+        $this->assertSame(5.5, Coercion::union('5.5', ['int', 'float']));
+        $this->assertSame(1000.0, Coercion::union('1e3', ['int', 'float']));
+        $this->assertSame(5.0, Coercion::union(5, ['string', 'float']));
+        $this->assertSame(1, Coercion::union('1', ['int', 'bool']));
+        $this->assertTrue(Coercion::union(1, ['string', 'bool']));
+    }
+
+    public function testUnionLeavesAValueThatHasNoConversion(): void
+    {
+        $this->assertSame([1], Coercion::union([1], ['string', 'int']));
+        $this->assertSame('abc', Coercion::union('abc', ['int', 'float']));
+    }
+
+    public function testUnionConvertsAnEmptyStringToNullIfItCannotHoldAString(): void
+    {
+        $this->assertNull(Coercion::union('', ['int', 'float'], true));
+        $this->assertSame('', Coercion::union('', ['int', 'float']));
+        $this->assertSame('', Coercion::union('', ['string', 'int'], true));
+    }
+
     public function testNestMakesDataSetsFromNestedData(): void
     {
         $values = Coercion::nest([

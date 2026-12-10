@@ -69,7 +69,9 @@ final class Coercion
      */
     public static function field($value, SchemaField $field)
     {
-        $value = self::coerce($value, $field->type, $field->nullable);
+        $value = $field->union === []
+            ? self::coerce($value, $field->type, $field->nullable)
+            : self::union($value, $field->union, $field->nullable);
 
         if ($field->itemType === null || !is_array($value)) {
             return $value;
@@ -81,6 +83,48 @@ final class Coercion
             static fn ($item) => self::coerce($item, $field->itemType, $nullable),
             $value
         );
+    }
+
+    /**
+     * Convert the given value to one type of the given union. A value of one
+     * of the types stays as it is. Any other value converts to the first of
+     * `int`, `float` and `bool` in the union that has a conversion for it.
+     *
+     * @param mixed $value Value as sent
+     * @param string[] $types Names of the types of the union, without `null`
+     * @param bool $nullable True if the union accepts null
+     *
+     * @return mixed
+     */
+    public static function union($value, array $types, bool $nullable = false)
+    {
+        if ($value === '' && $nullable && !in_array('string', $types, true)) {
+            return null;
+        }
+
+        if ($value === null || in_array(self::typeOf($value), $types, true)) {
+            return $value;
+        }
+
+        foreach (array_intersect(['int', 'float', 'bool'], $types) as $type) {
+            $converted = self::coerce($value, $type);
+
+            if (self::typeOf($converted) === $type) {
+                return $converted;
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Get the name of the type of the given value, as a declaration writes it.
+     *
+     * @param mixed $value
+     */
+    private static function typeOf($value): string
+    {
+        return ['boolean' => 'bool', 'integer' => 'int', 'double' => 'float'][gettype($value)] ?? gettype($value);
     }
 
     /**

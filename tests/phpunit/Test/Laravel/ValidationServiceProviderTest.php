@@ -9,6 +9,7 @@ use Illuminate\Contracts\Validation\Factory as FactoryContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
@@ -87,6 +88,38 @@ class ValidationServiceProviderTest extends TestCase
         foreach ([826, 1.5, true, null, ['GB']] as $value) {
             $this->assertFalse($factory->make(['v' => $value], ['v' => 'country_code'])->passes());
         }
+    }
+
+    public function testTypePassesForAValueThatPassesOneOfTheTypeRules(): void
+    {
+        (new ValidationServiceProvider($this->app))->boot();
+
+        /** @var Factory $factory */
+        $factory = $this->app->make('validator');
+
+        foreach (['a', 5, '5'] as $value) {
+            $this->assertTrue($factory->make(['v' => $value], ['v' => 'type:string,integer'])->passes());
+        }
+
+        foreach ([5.5, [1], null] as $value) {
+            $validator = $factory->make(['v' => $value], ['v' => 'type:string,integer']);
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['v' => ['Type' => ['string', 'integer']]], $validator->failed());
+        }
+    }
+
+    public function testTypeRejectsAParameterThatIsNotATypeRule(): void
+    {
+        (new ValidationServiceProvider($this->app))->boot();
+
+        /** @var Factory $factory */
+        $factory = $this->app->make('validator');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The type rule does not accept int. Use string, integer, numeric,');
+
+        $factory->make(['v' => 5], ['v' => 'type:string,int'])->passes();
     }
 
     private function assertCustomRulesRegistered(): void

@@ -21,6 +21,7 @@ final class SchemaField
      * @param list<array{value: string, label: string}>|null $options Options of the `FieldOptions` attribute, if any
      * @param string|null $itemType Type of each array item: `string`, `int`, `float` or `bool`. The item
      *                              rules give it. Null if no item rule gives a type
+     * @param string[] $union Names of the types of a union, without `null`. Empty for any other type
      */
     public function __construct(
         public readonly string $name,
@@ -31,6 +32,7 @@ final class SchemaField
         public readonly ?Field $metadata,
         public readonly ?array $options = null,
         public readonly ?string $itemType = null,
+        public readonly array $union = [],
     ) {
     }
 

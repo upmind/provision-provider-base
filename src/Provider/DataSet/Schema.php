@@ -10,6 +10,7 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionType;
+use ReflectionUnionType;
 use Throwable;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
@@ -21,8 +22,9 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
  * `rules()` method has no declared properties here.
  *
  * The type of a property gives rules: `nullable` or `required`, and the rule
- * of a `string`, `bool`, `int`, `float` or `array` type. A rule of the
- * `Validate` attribute that does the same job stops the inferred rule.
+ * of a `string`, `bool`, `int`, `float` or `array` type. A union of these types
+ * gives the `type` rule. A rule of the `Validate` attribute that does the same
+ * job stops the inferred rule.
  *
  * PHP has no type for an array item. The first `string`, `integer`, `numeric`
  * or `boolean` rule of the `ValidateEach` attribute gives the item type.
@@ -210,7 +212,8 @@ final class Schema
             $each,
             $metadata,
             $options?->options,
-            $typeName === 'array' ? self::itemType($each ?? []) : null
+            $typeName === 'array' ? self::itemType($each ?? []) : null,
+            self::unionOf($type)
         );
     }
 
@@ -262,7 +265,15 @@ final class Schema
         }
 
         $typeRules = $typeName === null ? null : self::TYPE_RULES[$typeName] ?? null;
-        if ($typeRules === null || array_intersect($typeRules, $names)) {
+
+        if ($union = self::unionOf($type)) {
+            // One rule for the union: each type gives its own rule as a parameter.
+            $members = array_intersect(array_keys(self::TYPE_RULES), $union);
+            $parameters = array_map(static fn (string $member): string => self::TYPE_RULES[$member][0], $members);
+            $typeRules = count($members) === count($union) ? ['type:' . implode(',', $parameters)] : null;
+        }
+
+        if ($typeRules === null || array_intersect(SchemaField::namesOf($typeRules), $names)) {
             return [...$presence, ...$rules];
         }
 
@@ -289,6 +300,27 @@ final class Schema
         }
 
         return null;
+    }
+
+    /**
+     * Get the names of the types of the given union type, without `null`.
+     *
+     * @return string[] Empty if the type is not a union
+     */
+    private static function unionOf(?ReflectionType $type): array
+    {
+        if (!$type instanceof ReflectionUnionType) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($type->getTypes() as $member) {
+            if ($member instanceof ReflectionNamedType && $member->getName() !== 'null') {
+                $names[] = $member->getName();
+            }
+        }
+
+        return $names;
     }
 
     private static function isPresenceRule(string $name): bool

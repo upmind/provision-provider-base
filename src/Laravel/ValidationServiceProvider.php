@@ -52,6 +52,8 @@ class ValidationServiceProvider extends BaseProvider
 
         $this->bootStepRule();
 
+        $this->bootTypeRule();
+
         $this->bootCertificatePemRule();
 
         $this->bootContainsRules();
@@ -226,6 +228,19 @@ class ValidationServiceProvider extends BaseProvider
 
         $factory->extend('step', 'Upmind\ProvisionBase\Laravel\Validation\Rules\Step@validateStep');
         $factory->replacer('step', 'Upmind\ProvisionBase\Laravel\Validation\Rules\Step@replaceStep');
+    }
+
+    /**
+     * Provides the rule `type`. A value passes if it passes one of the given
+     * type rules, e.g., `type:string,integer`.
+     */
+    protected function bootTypeRule(): void
+    {
+        $this->getValidatorFactory()->extend(
+            'type',
+            'Upmind\ProvisionBase\Laravel\Validation\Rules\Type@validateType',
+            'The :attribute is not of a correct type.'
+        );
     }
 
     /**
