@@ -70,7 +70,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     /**
      * Returns the validation rules of this data set.
      *
-     * The default reads the `Validate` and `Each` attributes of the public
+     * The default reads the `Validate` and `ValidateEach` attributes of the public
      * properties. A class can declare this method in place of properties.
      *
      * @return Rules

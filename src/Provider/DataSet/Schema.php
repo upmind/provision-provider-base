@@ -115,7 +115,7 @@ final class Schema
         }
 
         $each = null;
-        foreach ($property->getAttributes(Each::class) as $attribute) {
+        foreach ($property->getAttributes(ValidateEach::class) as $attribute) {
             $each = $attribute->newInstance()->rules;
         }
 

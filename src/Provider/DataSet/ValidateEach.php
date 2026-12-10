@@ -11,7 +11,7 @@ use Attribute;
  * nested data set, give the data set class name.
  */
 #[Attribute(Attribute::TARGET_PROPERTY)]
-final class Each
+final class ValidateEach
 {
     /**
      * @var string[]

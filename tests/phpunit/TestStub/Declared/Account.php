@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\TestStub\Declared;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
-use Upmind\ProvisionBase\Provider\DataSet\Each;
 use Upmind\ProvisionBase\Provider\DataSet\Validate;
+use Upmind\ProvisionBase\Provider\DataSet\ValidateEach;
 use Upmind\ProvisionBase\Registry\Metadata\DataSetInfo;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
@@ -50,14 +50,14 @@ class Account extends DataSet
      * @var list<NameServer>|null
      */
     #[Validate('nullable', 'array', 'max:5')]
-    #[Each(NameServer::class)]
+    #[ValidateEach(NameServer::class)]
     public protected(set) ?array $nameservers;
 
     /**
      * @var list<string>|null
      */
     #[Validate('nullable', 'array')]
-    #[Each('string', 'max:20')]
+    #[ValidateEach('string', 'max:20')]
     public protected(set) ?array $tags;
 
     public function setDomain(?string $domain): static

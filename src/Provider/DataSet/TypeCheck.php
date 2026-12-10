@@ -149,7 +149,7 @@ final class TypeCheck
 
     private static function hasAttribute(ReflectionProperty $property): bool
     {
-        foreach ([Validate::class, Each::class, Field::class] as $attribute) {
+        foreach ([Validate::class, ValidateEach::class, Field::class] as $attribute) {
             if ($property->getAttributes($attribute)) {
                 return true;
             }

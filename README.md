@@ -568,7 +568,7 @@ Each field is a public typed property with attributes:
 | Attribute | On | Purpose |
 |---|---|---|
 | [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules of the field. |
-| [Each](./src/Provider/DataSet/Each.php) | Array property | The rules of each item, or the data set class of each item. |
+| [ValidateEach](./src/Provider/DataSet/ValidateEach.php) | Array property | The rules of each item, or the data set class of each item. |
 | [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
 | [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label, description and stable identifier of the data set. |
 
@@ -652,7 +652,7 @@ class, e.g., for a test.
 ### Nested Data Sets
 
 To nest one data set, use its class as the property type. To nest a list of
-data sets, use an `array` property with the `Each` attribute. Add a `@var`
+data sets, use an `array` property with the `ValidateEach` attribute. Add a `@var`
 docblock so that an IDE and static analysis know the item type. Use `list<>`
 with the `list` rule, and `array<>` with the `array` rule.
 
@@ -668,14 +668,14 @@ class RegisterParams extends DataSet
      * @var list<NameServer>
      */
     #[Validate('required', 'list', 'max:5')]
-    #[Each(NameServer::class)]
+    #[ValidateEach(NameServer::class)]
     public protected(set) array $nameservers;
 
     /**
      * @var list<string>|null
      */
     #[Validate('nullable', 'list')]
-    #[Each('string', 'max:20')]
+    #[ValidateEach('string', 'max:20')]
     public protected(set) ?array $tags;
 }
 ```

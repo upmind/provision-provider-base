@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\TestStub\Declared;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
-use Upmind\ProvisionBase\Provider\DataSet\Each;
 use Upmind\ProvisionBase\Provider\DataSet\Validate;
+use Upmind\ProvisionBase\Provider\DataSet\ValidateEach;
 
 /**
  * A data set whose property types do not agree with its rules.
@@ -20,6 +20,6 @@ class Mismatched extends DataSet
     public protected(set) bool $sandbox;
 
     #[Validate('nullable', 'string')]
-    #[Each('string')]
+    #[ValidateEach('string')]
     public protected(set) ?string $tags;
 }

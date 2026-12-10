@@ -75,7 +75,7 @@ All notable changes to the package will be documented in this file.
 - Add data sets with declared properties
   - A field is a `public protected(set)` property with the `#[Validate]` attribute
   - An assignment to a declared property throws `Error`
-  - `#[Each]` gives the rules or the data set class of each array item
+  - `#[ValidateEach]` gives the rules or the data set class of each array item
   - A property with a data set type is a nested data set
   - `DataSet::rules()` is no longer abstract. A class with a `rules()` method works as before
 - Convert the values of declared `bool`, `int` and `float` properties to the declared type
