@@ -260,6 +260,31 @@ class DeclaredDataSetTest extends TestCase
         $account->username = 'alice'; // @phpstan-ignore assign.propertyProtectedSet
     }
 
+    public function testIssetReadsTheValues(): void
+    {
+        $account = new Account(['username' => 'bob', 'port' => 1, 'domain' => null, 'tags' => []]);
+
+        $this->assertTrue(isset($account->username));
+        $this->assertTrue(isset($account->domain), 'A key with a null value is set, as in has()');
+        $this->assertFalse(isset($account->disk_gb));
+        $this->assertFalse(isset($account->primary_ns->host));
+        $this->assertTrue(empty($account->tags));
+        $this->assertFalse(empty($account->username));
+        $this->assertSame('none', $account->disk_gb ?? 'none');
+    }
+
+    public function testOutsideCodeCannotUnsetAProperty(): void
+    {
+        $account = new Account(self::VALID);
+
+        try {
+            unset($account->username);
+            $this->fail('unset() did not throw');
+        } catch (Error $e) {
+            $this->assertSame('bob', $account->username);
+        }
+    }
+
     public function testPlainPublicPropertiesWorkAsFields(): void
     {
         $data = new PlainProperties(['port' => '2083', 'note' => 'hello']);

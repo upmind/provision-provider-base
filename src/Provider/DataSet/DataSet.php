@@ -98,8 +98,9 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Unset the declared properties, so that a read or a write of one goes
-     * through `__get()` or `__set()`. The values are in `$values`.
+     * Unset the declared properties, so that a read, a write or an `isset()` of
+     * one goes through `__get()`, `__set()` or `__isset()`. The values are in
+     * `$values`.
      */
     private function unsetDeclaredProperties(): void
     {
