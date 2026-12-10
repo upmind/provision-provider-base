@@ -563,12 +563,14 @@ Data set objects hold the parameters and return values of provision functions,
 and the configuration of a provider. A data set validates itself.
 
 A data set is a class that extends [DataSet](./src/Provider/DataSet/DataSet.php).
-Each field is a public typed property with attributes:
+Each field is a public typed property. The type gives the basic rules, and
+attributes give the rest:
 
 | Attribute | On | Purpose |
 |---|---|---|
-| [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules of the field. |
+| [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules that the type does not give. |
 | [ValidateEach](./src/Provider/DataSet/ValidateEach.php) | Array property | The rules of each item, or the data set class of each item. |
+| [Options](./src/Provider/DataSet/Options.php) | Property | The values that the field accepts, with a label for each value. |
 | [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
 | [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label, description and stable identifier of the data set. |
 
@@ -596,14 +598,16 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
 class PersonData extends DataSet
 {
     #[Field(description: 'Name of the person.')]
-    #[Validate('required', 'string')]
+    #[Validate('max:50')]
     public protected(set) string $name;
 
     #[Field(label: 'Formal greeting', description: 'Use a formal greeting.')]
-    #[Validate('nullable', 'boolean')]
     public protected(set) ?bool $formal;
 }
 ```
+
+The rules of `name` are `required`, `string` and `max:50`. The rules of
+`formal` are `nullable` and `boolean`.
 
 Declare each property as `public protected(set)`. Code can read a property. An
 assignment to a property throws an `Error`. A label is optional:
@@ -632,22 +636,83 @@ A value of any other type stays as sent, also for a union type such as
 - `raw()` returns the values as sent.
 - `toArray()` returns the converted values.
 
-The type of a property must agree with its rules. The registry reports an
-error for a data set that breaks these rules:
+#### Rules From the Type
 
-- A `bool` property has `boolean`, `accepted` or `declined`.
-- An `int` property has `integer`.
-- A `float` property has `numeric`, `decimal` or `integer`.
-- An `array` property has `array` or `list`.
-- A property that is not nullable has `required`. A conditional rule such as
-  `required_if` is not sufficient.
+The type of a property gives rules. Add only the other rules with `Validate`.
+
+| Type | Rules |
+|---|---|
+| Not nullable, e.g., `string` | `required` |
+| Nullable, e.g., `?string` | `nullable` |
+| `string` | `string` |
+| `bool` | `boolean` |
+| `int` | `integer` |
+| `float` | `numeric` |
+| `array` | `array` |
+| A data set class | The nested data set |
+
+A union type gives `required` or `nullable` only. A property with no type, or
+with the `mixed` type, gives no rules.
+
+`DataSet::rules()` returns the full rules, with the rules from the type first.
+
+A rule of `Validate` that does the same job replaces the rule from the type:
+
+- `accepted` or `declined` replaces `boolean`. `list` replaces `array`.
+  `decimal` or `integer` replaces `numeric`.
+- A rule that says when a value must be present replaces `required`, e.g.,
+  `present`, `sometimes` or `required_if`.
+
+`required` rejects an empty string and an empty array. For a `string` or
+`array` property that accepts them, use `present`:
+
+```php
+#[Validate('present')]
+public protected(set) array $tags;
+```
+
+The registry reports an error for a data set that breaks these rules:
+
+- A property that is not nullable has rules that reject a null and an absent
+  value: `required`, or `present` on a `string` or `array` property. A
+  conditional rule such as `required_if` needs a nullable type.
 - A property with a data set attribute is public and is not static.
 - A public property is not `private(set)`.
 - A property has no default value other than `null`.
 - A class with a `rules()` method has no data set attributes on its properties.
+- A property with `Options` has values, and has no `in` rule of its own.
 
 [TypeCheck](./src/Provider/DataSet/TypeCheck.php) returns the problems of a
 class, e.g., for a test.
+
+### Options
+
+For a field with a fixed list of values, use the `Options` attribute. It gives
+the `in` rule, and a label for each value.
+
+```php
+#[Options(['monthly' => 'Monthly', '4wd' => '4-Wheel Drive'])]
+public protected(set) string $plan;
+
+#[Options('ssh', 'ftp')]
+public protected(set) ?string $protocol;
+
+/**
+ * @var list<string>|null
+ */
+#[Options('read', 'write')]
+public protected(set) ?array $permissions;
+```
+
+- An array gives the label of each value. The keys are the values.
+- A list of values gives default labels: `ssh` gives "SSH" and `per_month`
+  gives "Per month". A value that is not a lower case identifier is its own
+  label.
+- On an `array` property, the options apply to each item.
+
+`FieldRegister::getOptions()` returns the values and labels. For a field with
+an `in` rule and no `Options` attribute, it returns the values with default
+labels.
 
 ### Nested Data Sets
 
@@ -667,14 +732,14 @@ class RegisterParams extends DataSet
     /**
      * @var list<NameServer>
      */
-    #[Validate('required', 'list', 'max:5')]
+    #[Validate('list', 'max:5')]
     #[ValidateEach(NameServer::class)]
     public protected(set) array $nameservers;
 
     /**
      * @var list<string>|null
      */
-    #[Validate('nullable', 'list')]
+    #[Validate('list')]
     #[ValidateEach('string', 'max:20')]
     public protected(set) ?array $tags;
 }
@@ -700,13 +765,11 @@ declare(strict_types=1);
 namespace Upmind\ProvisionExample\Category\HelloWorld\Data;
 
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
-use Upmind\ProvisionBase\Provider\DataSet\Validate;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 class Greeting extends ResultData
 {
     #[Field(description: 'The greeting sentence.')]
-    #[Validate('required', 'string')]
     public protected(set) string $sentence;
 
     public function setSentence(string $sentence): static

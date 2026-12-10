@@ -10,9 +10,11 @@ use Illuminate\Validation\Factory;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\Rules;
 use Upmind\ProvisionBase\Registry\Data\DataSetRegister;
 use Upmind\ProvisionBase\Registry\Data\FunctionRegister;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
+use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
 use Upmind\ProvisionBase\TestStub\TestParentDataSet;
@@ -101,10 +103,85 @@ class DataSetMetadataTest extends TestCase
         }
     }
 
-    public function testEnumerationRejectsTypesThatDoNotAgreeWithTheRules(): void
+    public function testFieldHasTheOptionsOfTheProperty(): void
+    {
+        $register = $this->register(Inferred::class);
+
+        $this->assertSame(
+            [['value' => 'monthly', 'label' => 'Monthly'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
+            $register->getField('plan')->getOptions()
+        );
+        $this->assertSame(
+            [['value' => '1', 'label' => 'One'], ['value' => '2', 'label' => 'Two']],
+            $register->getField('level')->getOptions()
+        );
+    }
+
+    public function testOptionValueGivesTheDefaultOptionLabel(): void
+    {
+        $this->assertSame(
+            [
+                ['value' => 'ssh', 'label' => 'SSH'],
+                ['value' => 'ftp', 'label' => 'FTP'],
+                ['value' => 'TLSv1.2', 'label' => 'TLSv1.2'],
+            ],
+            $this->register(Inferred::class)->getField('protocol')->getOptions()
+        );
+    }
+
+    public function testArrayFieldHasTheOptionsOfItsItems(): void
+    {
+        $this->assertSame(
+            [['value' => 'read', 'label' => 'Read'], ['value' => 'write', 'label' => 'Write']],
+            $this->register(Inferred::class)->getField('permissions')->getOptions()
+        );
+    }
+
+    public function testInRuleGivesOptionsWithDefaultLabels(): void
+    {
+        $this->assertSame(
+            [['value' => 'a', 'label' => 'A'], ['value' => 'b', 'label' => 'B']],
+            $this->register(Inferred::class)->getField('letter')->getOptions()
+        );
+    }
+
+    public function testFieldWithoutAFixedListHasNoOptions(): void
+    {
+        $this->assertNull($this->register(Inferred::class)->getField('username')->getOptions());
+        $this->assertNull($this->register(Account::class)->getField('tags')->getOptions());
+    }
+
+    public function testDataSetWithARulesMethodHasOptionsFromItsInRules(): void
+    {
+        $dataSet = new class () extends DataSet {
+            public static function rules(): Rules
+            {
+                return new Rules([
+                    'period' => 'required|in:per_month,per_year',
+                    'methods' => ['nullable', 'array'],
+                    'methods.*' => ['in:GET,POST'],
+                    'name' => ['required', 'string'],
+                ]);
+            }
+        };
+
+        $register = $this->register($dataSet::class);
+
+        $this->assertSame(
+            [['value' => 'per_month', 'label' => 'Per month'], ['value' => 'per_year', 'label' => 'Per year']],
+            $register->getField('period')->getOptions()
+        );
+        $this->assertSame(
+            [['value' => 'GET', 'label' => 'GET'], ['value' => 'POST', 'label' => 'POST']],
+            $register->getField('methods')->getOptions()
+        );
+        $this->assertNull($register->getField('name')->getOptions());
+    }
+
+    public function testEnumerationRejectsRulesThatDoNotAgreeWithTheTypes(): void
     {
         $this->expectException(RegistryError::class);
-        $this->expectExceptionMessage('::$port has type int but no rule that guarantees it');
+        $this->expectExceptionMessage('::$port is not nullable but its rules do not require a value');
 
         $this->register(Mismatched::class)->enumerateData();
     }

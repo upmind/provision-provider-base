@@ -10,14 +10,17 @@ use Illuminate\Contracts\Validation\Factory as FactoryContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\Options;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
 use Upmind\ProvisionBase\TestStub\Declared\BadDeclarations;
+use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
 use Upmind\ProvisionBase\TestStub\Declared\PlainProperties;
@@ -77,7 +80,7 @@ class DeclaredDataSetTest extends TestCase
     {
         $rules = Account::rules()->raw();
 
-        $this->assertSame(['required_without:username', NameServer::class], $rules['primary_ns']);
+        $this->assertSame(['nullable', 'required_without:username', NameServer::class], $rules['primary_ns']);
         $this->assertSame(['nullable', 'array', 'max:5'], $rules['nameservers']);
         $this->assertSame([NameServer::class], $rules['nameservers.*']);
         $this->assertSame(['string', 'max:20'], $rules['tags.*']);
@@ -89,7 +92,7 @@ class DeclaredDataSetTest extends TestCase
 
         $this->assertSame(['required', 'string'], $expanded['primary_ns.host']);
         $this->assertSame(['required', 'string'], $expanded['nameservers.*.host']);
-        $this->assertSame(['nullable', 'ip'], $expanded['nameservers.*.ip']);
+        $this->assertSame(['nullable', 'string', 'ip'], $expanded['nameservers.*.ip']);
     }
 
     public function testPropertiesReadConvertedValues(): void
@@ -344,19 +347,204 @@ class DeclaredDataSetTest extends TestCase
         $this->assertSame([], TypeCheck::problems(TestDataSet::class));
     }
 
+    public function testTypeGivesThePresenceRuleAndTheTypeRule(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['required', 'string'], $rules['username']);
+        $this->assertSame(['nullable', 'string'], $rules['domain']);
+        $this->assertSame(['nullable', 'numeric'], $rules['disk_gb']);
+        $this->assertSame(['required', 'boolean'], $rules['sandbox']);
+        $this->assertSame(['required', NameServer::class], $rules['primary_ns']);
+        $this->assertSame(['nullable', NameServer::class], $rules['secondary_ns']);
+    }
+
+    public function testInferredRulesGoBeforeTheRulesOfTheAttribute(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['required', 'integer', 'min:1', 'max:65535'], $rules['port']);
+        $this->assertSame(['nullable', 'required_with:domain', 'string', 'max:10'], $rules['zone']);
+    }
+
+    public function testRuleOfTheAttributeStopsTheInferredRule(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['required', 'accepted'], $rules['terms'], 'accepted does the job of boolean');
+        $this->assertSame(['present', 'array'], $rules['tags'], 'present does the job of required');
+        $this->assertSame(['required', 'string'], Account::rules()->raw()['username'], 'No rule is added twice');
+        $this->assertSame(['nullable', 'sometimes', 'declined'], Account::rules()->raw()['marketing']);
+    }
+
+    public function testUnionTypeGivesThePresenceRuleOnly(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['required'], $rules['customer_id']);
+        $this->assertSame(['nullable'], $rules['reference']);
+    }
+
+    public function testPropertyWithoutATypeGivesNoRules(): void
+    {
+        $this->assertSame([], Inferred::rules()->raw()['note']);
+        $this->assertSame(['nullable', 'string'], PlainProperties::rules()->raw()['note']);
+    }
+
+    public function testInferredRulesValidateTheValues(): void
+    {
+        $errors = $this->errorsOf(new Inferred([
+            'username' => 123,
+            'domain' => null,
+            'port' => '0',
+            'sandbox' => 'maybe',
+            'terms' => '1',
+            'tags' => [],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => 'monthly',
+        ]));
+
+        $this->assertSame(['port', 'sandbox', 'username'], $errors);
+    }
+
+    public function testInferredRequiredRejectsAnAbsentValue(): void
+    {
+        $errors = $this->errorsOf(new Inferred([]));
+
+        $this->assertSame(
+            ['customer_id', 'plan', 'port', 'primary_ns', 'sandbox', 'tags', 'terms', 'username'],
+            $errors
+        );
+    }
+
+    public function testPresentAcceptsAnEmptyValueAndRejectsNull(): void
+    {
+        $valid = [
+            'username' => 'bob',
+            'port' => 1,
+            'sandbox' => true,
+            'terms' => true,
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+        ];
+
+        $this->assertSame([], $this->errorsOf(new Inferred($valid + ['tags' => []])));
+        $this->assertSame(['tags'], $this->errorsOf(new Inferred($valid + ['tags' => null])));
+        $this->assertSame(['tags'], $this->errorsOf(new Inferred($valid)));
+        $this->assertSame(['username'], $this->errorsOf(new Inferred(['username' => ''] + $valid + ['tags' => []])));
+    }
+
+    public function testPropertiesWithInferredRulesReadConvertedValues(): void
+    {
+        $data = new Inferred([
+            'username' => 'bob',
+            'port' => '2083',
+            'disk_gb' => '1.5',
+            'sandbox' => '0',
+            'terms' => 'yes',
+            'tags' => [],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+            'level' => '2',
+        ]);
+
+        $this->assertSame(2083, $data->port);
+        $this->assertSame(1.5, $data->disk_gb);
+        $this->assertFalse($data->sandbox);
+        $this->assertSame([], $data->tags);
+        $this->assertSame('ns1.example.com', $data->primary_ns->host);
+        $this->assertSame(2, $data->level);
+        $this->assertNull($data->domain);
+    }
+
+    public function testOptionsGiveTheInRule(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['required', 'string', 'in:monthly,4wd'], $rules['plan']);
+        $this->assertSame(['nullable', 'string', 'in:ssh,ftp,TLSv1.2'], $rules['protocol']);
+        $this->assertSame(['nullable', 'integer', 'in:1,2'], $rules['level']);
+    }
+
+    public function testOptionsOfAnArrayPropertyApplyToEachItem(): void
+    {
+        $rules = Inferred::rules()->raw();
+
+        $this->assertSame(['nullable', 'array', 'max:2'], $rules['permissions']);
+        $this->assertSame(['in:read,write'], $rules['permissions.*']);
+    }
+
+    public function testOptionsRejectAnyOtherValue(): void
+    {
+        $valid = [
+            'username' => 'bob',
+            'port' => 1,
+            'sandbox' => true,
+            'terms' => true,
+            'tags' => [],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+        ];
+
+        $this->assertSame([], $this->errorsOf(new Inferred($valid + ['plan' => '4wd', 'permissions' => ['read']])));
+        $this->assertSame(
+            ['permissions.1', 'plan'],
+            $this->errorsOf(new Inferred($valid + ['plan' => 'weekly', 'permissions' => ['read', 'delete']]))
+        );
+    }
+
+    public function testOptionsHaveLabels(): void
+    {
+        $this->assertSame(
+            [['value' => 'monthly', 'label' => 'Monthly'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
+            (new Options(['monthly' => 'Monthly', '4wd' => '4-Wheel Drive']))->options
+        );
+        $this->assertSame(
+            [['value' => 'ssh', 'label' => 'SSH'], ['value' => 'per_month', 'label' => 'Per month']],
+            (new Options('ssh', 'per_month'))->options
+        );
+        $this->assertSame(
+            [['value' => '0', 'label' => 'No'], ['value' => '1', 'label' => 'Yes']],
+            (new Options(['No', 'Yes']))->options,
+            'The keys of an array are the values'
+        );
+    }
+
+    public function testOptionRuleQuotesAValueThatNeedsIt(): void
+    {
+        $options = new Options('a', 'b,c', 'say "hi"', '');
+
+        $this->assertSame('in:a,"b,c","say ""hi""",""', $options->rule());
+        $this->assertSame(['a', 'b,c', 'say "hi"', ''], array_column(Options::fromRules([$options->rule()]), 'value'));
+    }
+
+    public function testOptionsAsLabelsAndAsValuesDoNotMix(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new Options(['a' => 'A'], 'b');
+    }
+
     public function testTypeCheckAcceptsTypesThatAgreeWithTheRules(): void
     {
         $this->assertSame([], TypeCheck::problems(Account::class));
         $this->assertSame([], TypeCheck::problems(NameServer::class));
+        $this->assertSame([], TypeCheck::problems(Inferred::class));
     }
 
-    public function testTypeCheckReportsTypesThatDoNotAgreeWithTheRules(): void
+    public function testTypeCheckReportsRulesThatDoNotAgreeWithTheTypes(): void
     {
         $this->assertSame(
             [
-                Mismatched::class . '::$port has type int but no rule that guarantees it. Add one of: integer.',
-                Mismatched::class . '::$sandbox is not nullable but has no required rule.',
+                Mismatched::class . '::$port is not nullable but its rules do not require a value.',
+                Mismatched::class . '::$sandbox is not nullable but its rules do not require a value.',
+                Mismatched::class . '::$note is not nullable but its rules do not require a value.',
                 Mismatched::class . '::$tags has item rules but its type is not array.',
+                Mismatched::class . '::$plan has options and an in rule. Use one of them.',
+                Mismatched::class . '::$protocol has an Options attribute with no values.',
             ],
             TypeCheck::problems(Mismatched::class)
         );
@@ -385,5 +573,24 @@ class DeclaredDataSetTest extends TestCase
     public function testTypeCheckAcceptsADataSetWithARulesMethod(): void
     {
         $this->assertSame([], TypeCheck::problems(TestDataSet::class));
+    }
+
+    /**
+     * Get the keys of the validation errors of the given data set, in order.
+     *
+     * @return string[]
+     */
+    private function errorsOf(DataSet $data): array
+    {
+        try {
+            $data->validate();
+        } catch (InvalidDataSetException $e) {
+            $keys = array_keys($e->errors());
+            sort($keys);
+
+            return $keys;
+        }
+
+        return [];
     }
 }

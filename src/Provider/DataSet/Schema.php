@@ -8,6 +8,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionProperty;
+use ReflectionType;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 /**
@@ -16,9 +17,35 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
  * A data set declares its fields in one of two ways: as public typed
  * properties with attributes, or with a `rules()` method. A class with its own
  * `rules()` method has no declared properties here.
+ *
+ * The type of a property gives rules: `nullable` or `required`, and the rule
+ * of a `string`, `bool`, `int`, `float` or `array` type. A rule of the
+ * `Validate` attribute that does the same job stops the inferred rule.
  */
 final class Schema
 {
+    /**
+     * The rule that each type gives, first, then the other rules that
+     * guarantee a value which converts to the type.
+     *
+     * @var array<string, string[]>
+     */
+    private const TYPE_RULES = [
+        'string' => ['string'],
+        'bool' => ['boolean', 'accepted', 'declined'],
+        'int' => ['integer'],
+        'float' => ['numeric', 'decimal', 'integer'],
+        'array' => ['array', 'list'],
+    ];
+
+    /**
+     * The start of the name of each rule that says when a value must be
+     * present. One of these stops the inferred `required` rule.
+     *
+     * @var string[]
+     */
+    private const PRESENCE_RULES = ['required', 'present', 'sometimes', 'nullable', 'prohibited', 'missing', 'exclude'];
+
     /**
      * @var array<class-string, self>
      */
@@ -110,6 +137,8 @@ final class Schema
             $rules = $attribute->newInstance()->rules;
         }
 
+        $rules = self::withTypeRules($type, $rules);
+
         if ($typeName !== null && is_subclass_of($typeName, DataSet::class) && !in_array($typeName, $rules, true)) {
             $rules[] = $typeName;
         }
@@ -117,6 +146,19 @@ final class Schema
         $each = null;
         foreach ($property->getAttributes(ValidateEach::class) as $attribute) {
             $each = $attribute->newInstance()->rules;
+        }
+
+        $options = null;
+        foreach ($property->getAttributes(Options::class) as $attribute) {
+            $options = $attribute->newInstance();
+        }
+
+        if ($options !== null && $options->options !== []) {
+            if ($typeName === 'array') {
+                $each = [...($each ?? []), $options->rule()];
+            } else {
+                $rules[] = $options->rule();
+            }
         }
 
         $metadata = null;
@@ -130,7 +172,64 @@ final class Schema
             $type === null || $type->allowsNull(),
             $rules,
             $each,
-            $metadata
+            $metadata,
+            $options?->options
         );
+    }
+
+    /**
+     * Add the rules that the type gives to the given rules. A property with
+     * no type or the `mixed` type gives none.
+     *
+     * @param string[] $rules Rules of the `Validate` attribute
+     *
+     * @return string[]
+     */
+    private static function withTypeRules(?ReflectionType $type, array $rules): array
+    {
+        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
+
+        if ($type === null || $typeName === 'mixed') {
+            return $rules;
+        }
+
+        $names = SchemaField::namesOf($rules);
+
+        $presence = [];
+        if ($type->allowsNull()) {
+            if (!array_intersect(['nullable', 'required'], $names)) {
+                $presence[] = 'nullable';
+            }
+        } elseif (!array_filter($names, self::isPresenceRule(...))) {
+            $presence[] = 'required';
+        }
+
+        $typeRules = self::TYPE_RULES[$typeName] ?? null;
+        if ($typeRules === null || array_intersect($typeRules, $names)) {
+            return [...$presence, ...$rules];
+        }
+
+        // The type rule goes after the presence rules at the start of the list.
+        $at = 0;
+        while (isset($names[$at]) && ($names[$at] === 'bail' || self::isPresenceRule($names[$at]))) {
+            $at++;
+        }
+
+        return [...$presence, ...array_slice($rules, 0, $at), $typeRules[0], ...array_slice($rules, $at)];
+    }
+
+    private static function isPresenceRule(string $name): bool
+    {
+        if ($name === 'required_array_keys') {
+            return false;
+        }
+
+        foreach (self::PRESENCE_RULES as $start) {
+            if ($name === $start || str_starts_with($name, $start . '_')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

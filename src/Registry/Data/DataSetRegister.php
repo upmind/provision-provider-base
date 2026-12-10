@@ -9,6 +9,7 @@ use ReflectionClass;
 use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\EmptyData;
+use Upmind\ProvisionBase\Provider\DataSet\Options;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Provider\DataSet\Rules;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
@@ -174,13 +175,23 @@ class DataSetRegister implements RegisterInterface
             $schema = Schema::of($this->class);
 
             foreach ($schema->fields as $field) {
-                $this->fields[$field->name] = new FieldRegister($field->name, $field->metadata);
+                $this->fields[$field->name] = new FieldRegister(
+                    $field->name,
+                    $field->metadata,
+                    $field->options ?: Options::fromRules($field->rules) ?? Options::fromRules($field->each ?? [])
+                );
             }
 
             if (!$schema->isDeclared()) {
-                foreach (array_keys($this->getRules()->raw()) as $name) {
+                $rules = $this->getRules();
+
+                foreach (array_keys($rules->raw()) as $name) {
                     $name = explode('.', (string) $name, 2)[0];
-                    $this->fields[$name] ??= new FieldRegister($name);
+                    $this->fields[$name] ??= new FieldRegister(
+                        $name,
+                        null,
+                        Options::fromRules($rules->raw($name)) ?? Options::fromRules($rules->raw($name . '.*'))
+                    );
                 }
             }
         }

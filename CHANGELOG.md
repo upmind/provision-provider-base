@@ -81,12 +81,18 @@ All notable changes to the package will be documented in this file.
 - Convert the values of declared `bool`, `int` and `float` properties to the declared type
   - Validation uses the values as sent. `raw()` returns the values as sent
   - `toArray()` returns the converted values, for a data set with declared properties only
-- Add `TypeCheck`, which reports a declared property whose type does not agree with its rules
+- Add `TypeCheck`, which reports a property that is not nullable whose rules accept a null or absent value
   - It also reports a property with an attribute that is not public, a `private(set)` property, a
     default value and an attribute on a class with a `rules()` method
   - The registry throws `RegistryError` for such a data set
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
   - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getIdentifier()`, `getLabel()` and `getDescription()`
+- Infer rules from the type of a declared property
+  - A type that is not nullable gives `required`. A nullable type gives `nullable`
+  - `string`, `bool`, `int`, `float` and `array` give `string`, `boolean`, `integer`, `numeric` and `array`
+  - A rule of `#[Validate]` that does the same job replaces the inferred rule, e.g., `present`, `accepted` or `list`
+- Add `#[Options]`, which gives the `in` rule of a field and a label for each value
+  - Add `FieldRegister::getOptions()`. A field with an `in` rule has options with default labels
 - Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
 - Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
   - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value

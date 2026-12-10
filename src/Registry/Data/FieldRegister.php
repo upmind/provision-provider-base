@@ -15,10 +15,12 @@ final class FieldRegister
     /**
      * @param string $name Field name
      * @param Field|null $metadata Field metadata, if the data set declares it
+     * @param list<array{value: string, label: string}>|null $options Values that the field accepts, if it has a fixed list
      */
     public function __construct(
         private readonly string $name,
         private readonly ?Field $metadata = null,
+        private readonly ?array $options = null,
     ) {
     }
 
@@ -52,6 +54,17 @@ final class FieldRegister
     public function getDescription(): ?string
     {
         return $this->metadata?->description;
+    }
+
+    /**
+     * Get the values that the field accepts, each with a label, if the field
+     * has a fixed list. For an array field, the values that each item accepts.
+     *
+     * @return list<array{value: string, label: string}>|null
+     */
+    public function getOptions(): ?array
+    {
+        return $this->options;
     }
 
     /**

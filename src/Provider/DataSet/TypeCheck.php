@@ -10,28 +10,17 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 /**
  * Checks the declared properties of a data set class: that each declaration
- * has an effect, and that each type agrees with its validation rules, so that
- * a valid value always fits the type.
+ * has an effect, and that the validation rules agree with the type.
+ *
+ * `Schema` adds the rules that a type gives, so a type has its rule. The check
+ * finds a rule of the `Validate` attribute that lets a null or absent value
+ * into a property that is not nullable.
  */
 final class TypeCheck
 {
     /**
-     * The rules that guarantee a value which converts to each type.
-     *
-     * @var array<string, string[]>
-     */
-    private const GUARANTEES = [
-        'bool' => ['boolean', 'accepted', 'declined'],
-        'int' => ['integer'],
-        'float' => ['numeric', 'decimal', 'integer'],
-        'array' => ['array', 'list'],
-    ];
-
-    /**
      * Get the problems of the given data set class and of the data sets that
      * it nests.
-     *
-     * The check does not cover `string`, union and class types.
      *
      * @param class-string<DataSet> $class
      *
@@ -68,24 +57,22 @@ final class TypeCheck
                 }
             }
 
-            $guarantees = $field->type === null ? null : (self::GUARANTEES[$field->type] ?? null);
-
-            if ($guarantees !== null && !array_intersect($guarantees, $rules)) {
+            if (!$field->nullable && !self::requiresValue($field)) {
                 $problems[] = sprintf(
-                    '%s::$%s has type %s but no rule that guarantees it. Add one of: %s.',
-                    $class,
-                    $field->name,
-                    $field->type,
-                    implode(', ', $guarantees)
-                );
-            }
-
-            if (!$field->nullable && !in_array('required', $rules, true)) {
-                $problems[] = sprintf(
-                    '%s::$%s is not nullable but has no required rule.',
+                    '%s::$%s is not nullable but its rules do not require a value.',
                     $class,
                     $field->name
                 );
+            }
+
+            if ($field->options === []) {
+                $problems[] = sprintf('%s::$%s has an Options attribute with no values.', $class, $field->name);
+            }
+
+            $optionRules = $field->type === 'array' ? SchemaField::namesOf($field->each ?? []) : $rules;
+
+            if ($field->options !== null && count(array_keys($optionRules, 'in', true)) > 1) {
+                $problems[] = sprintf('%s::$%s has options and an in rule. Use one of them.', $class, $field->name);
             }
 
             if ($field->each !== null && $field->type !== 'array') {
@@ -147,9 +134,27 @@ final class TypeCheck
         return $problems;
     }
 
+    /**
+     * Determine whether the rules of the field reject a null and an absent
+     * value. `required` does. `present` does for a `string` or `array` type,
+     * because the type rule rejects null.
+     */
+    private static function requiresValue(SchemaField $field): bool
+    {
+        $rules = $field->ruleNames();
+
+        if (in_array('required', $rules, true)) {
+            return true;
+        }
+
+        return in_array('present', $rules, true)
+            && !in_array('nullable', $rules, true)
+            && in_array($field->type, ['string', 'array'], true);
+    }
+
     private static function hasAttribute(ReflectionProperty $property): bool
     {
-        foreach ([Validate::class, ValidateEach::class, Field::class] as $attribute) {
+        foreach ([Validate::class, ValidateEach::class, Options::class, Field::class] as $attribute) {
             if ($property->getAttributes($attribute)) {
                 return true;
             }

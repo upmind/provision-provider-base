@@ -15,9 +15,10 @@ final class SchemaField
      * @param string $name Property name
      * @param string|null $type Name of the declared type, or null for no type, `mixed` or a union
      * @param bool $nullable True if the property accepts null
-     * @param string[] $rules Validation rules, with the nested data set class if any
+     * @param string[] $rules Validation rules, with the rules that the type and the options give
      * @param string[]|null $each Validation rules of each array item, if any
      * @param Field|null $metadata Field metadata, if any
+     * @param list<array{value: string, label: string}>|null $options Options of the `Options` attribute, if any
      */
     public function __construct(
         public readonly string $name,
@@ -26,6 +27,7 @@ final class SchemaField
         public readonly array $rules,
         public readonly ?array $each,
         public readonly ?Field $metadata,
+        public readonly ?array $options = null,
     ) {
     }
 
@@ -44,9 +46,21 @@ final class SchemaField
      */
     public function ruleNames(): array
     {
+        return self::namesOf($this->rules);
+    }
+
+    /**
+     * Get the names of the given validation rules, without parameters.
+     *
+     * @param string[] $rules
+     *
+     * @return string[]
+     */
+    public static function namesOf(array $rules): array
+    {
         return array_map(
             static fn (string $rule): string => str_replace('-', '_', explode(':', $rule, 2)[0]),
-            $this->rules
+            $rules
         );
     }
 }
