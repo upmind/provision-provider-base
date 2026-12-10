@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 /**
- * Converts a value to the declared type of a data set property.
+ * Converts the values of a data set: nested data to data sets, and a value to
+ * the declared type of its property.
  *
  * The validation rules accept more than one form of a value, e.g., `boolean`
  * accepts `true`, `1` and `"1"`. A data set validates the value as sent, then
@@ -46,5 +47,105 @@ final class Coercion
             default:
                 return $value;
         }
+    }
+
+    /**
+     * Convert the value of each declared property to its type.
+     *
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, mixed>
+     */
+    public static function declared(array $values, Schema $schema): array
+    {
+        foreach ($schema->fields as $field) {
+            if (array_key_exists($field->name, $values)) {
+                $values[$field->name] = self::coerce($values[$field->name], $field->type);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Replace nested data with data sets, according to the given rules.
+     *
+     * @param array<string, mixed> $values
+     * @param (callable(mixed, class-string<DataSet>): DataSet)|null $make Makes one nested data set.
+     *                                                                     The default is `toDataSet()`
+     *
+     * @return array<string, mixed>
+     */
+    public static function nest(array $values, Rules $rules, ?callable $make = null): array
+    {
+        $make ??= self::toDataSet(...);
+
+        foreach ($rules->raw() as $field => $fieldRules) {
+            foreach (RuleParser::explodeRules($fieldRules) as $rule) {
+                if (!RuleParser::isDataSet($rule)) {
+                    continue;
+                }
+
+                if (is_array($data = data_get($values, $field))) {
+                    if (RuleParser::fieldIsArray($field)) {
+                        $field = RuleParser::unArrayField($field);
+                        $data = array_map(static fn ($item) => $make($item, $rule), $data);
+                    } else {
+                        $data = $make($data, $rule);
+                    }
+
+                    data_set($values, $field, $data);
+                }
+
+                continue 2;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Convert one value to a data set, or to a list of data sets, if the rules
+     * of the given key name a data set. An empty value stays as it is.
+     *
+     * @param string $key Value key
+     * @param mixed $value Value data
+     * @param (callable(mixed, class-string<DataSet>): DataSet)|null $make Makes one nested data set.
+     *                                                                     The default is `toDataSet()`
+     *
+     * @return mixed
+     */
+    public static function nestValue(string $key, $value, Rules $rules, ?callable $make = null)
+    {
+        $make ??= self::toDataSet(...);
+
+        foreach ([$key, sprintf('%s.*', $key)] as $ruleKey) {
+            foreach (RuleParser::explodeRules($rules->raw($ruleKey)) as $rule) {
+                if (RuleParser::isDataSet($rule) && is_array($value) && !empty($value)) {
+                    if (RuleParser::fieldIsArray($ruleKey)) {
+                        return array_map(static fn ($item) => $make($item, $rule), $value);
+                    }
+
+                    return $make($value, $rule);
+                }
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Make a nested data set of the given class. The parent data set validates
+     * it, so its own auto-validation is off.
+     *
+     * @param mixed[]|DataSet $data Raw data
+     * @param class-string<DataSet> $class
+     */
+    public static function toDataSet($data, string $class): DataSet
+    {
+        $dataSet = $class::create($data);
+        $dataSet->autoValidation(false);
+
+        return $dataSet;
     }
 }

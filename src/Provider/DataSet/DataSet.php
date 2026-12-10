@@ -113,11 +113,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     private function coerceDeclaredValues(): void
     {
-        foreach (Schema::of(static::class)->fields as $field) {
-            if (array_key_exists($field->name, $this->values)) {
-                $this->values[$field->name] = Coercion::coerce($this->values[$field->name], $field->type);
-            }
-        }
+        $this->values = Coercion::declared($this->values, Schema::of(static::class));
     }
 
     public static function getValidatorFactory(): Factory
@@ -356,27 +352,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function fillNestedDataSets(): void
     {
-        foreach ($this->rules->raw() as $field => $rules) {
-            foreach (RuleParser::explodeRules($rules) as $rule) {
-                if (RuleParser::isDataSet($rule)) {
-                    if (is_array($data = data_get($this->values, $field))) {
-                        if (RuleParser::fieldIsArray($field)) {
-                            $field = RuleParser::unArrayField($field);
-
-                            $data = array_map(function ($data) use ($rule) {
-                                return $this->castToDataSet($data, $rule);
-                            }, $data);
-                        } else {
-                            $data = $this->castToDataSet($data, $rule);
-                        }
-
-                        data_set($this->values, $field, $data);
-                    }
-
-                    continue 2;
-                }
-            }
-        }
+        $this->values = Coercion::nest($this->values, $this->rules, $this->castToDataSet(...));
     }
 
     /**
@@ -389,23 +365,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function castValue(string $key, $value)
     {
-        $keys = [$key, sprintf('%s.*', $key)];
-
-        foreach ($keys as $ruleKey) {
-            foreach (RuleParser::explodeRules($this->rules->raw($ruleKey)) as $rule) {
-                if (RuleParser::isDataSet($rule) && is_array($value) && !empty($value)) {
-                    if (RuleParser::fieldIsArray($ruleKey)) {
-                        return array_map(function ($value) use ($rule) {
-                            return $this->castToDataSet($value, $rule);
-                        }, $value);
-                    }
-
-                    return $this->castToDataSet($value, $rule);
-                }
-            }
-        }
-
-        return $value;
+        return Coercion::nestValue($key, $value, $this->rules, $this->castToDataSet(...));
     }
 
     /**
@@ -418,11 +378,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function castToDataSet($data, string $dataSetClass): DataSet
     {
-        /** @var DataSet $dataSet */
-        $dataSet = $dataSetClass::create($data);
-        $dataSet->autoValidation(false);
-
-        return $dataSet;
+        return Coercion::toDataSet($data, $dataSetClass);
     }
 
     /**

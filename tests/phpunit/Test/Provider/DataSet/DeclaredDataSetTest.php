@@ -198,6 +198,32 @@ class DeclaredDataSetTest extends TestCase
         $this->assertSame(25, $account->account_limit);
     }
 
+    public function testSubclassMakesNestedDataSetsWithItsOwnMethod(): void
+    {
+        $account = new class (self::VALID) extends Account {
+            /** @var string[] */
+            private array $made = [];
+
+            protected function castToDataSet($data, string $dataSetClass): DataSet
+            {
+                $this->made[] = $dataSetClass;
+
+                return parent::castToDataSet($data, $dataSetClass);
+            }
+
+            public function replaceNameServers(array $nameServers): int
+            {
+                $this->setValue('nameservers', $nameServers);
+
+                return count($this->made);
+            }
+        };
+
+        $this->assertSame(4, $account->replaceNameServers([['host' => 'ns3.example.com']]));
+        $this->assertInstanceOf(NameServer::class, $account->nameservers[0]);
+        $this->assertSame('ns3.example.com', $account->nameservers[0]->host);
+    }
+
     public function testClassCanSetItsOwnValue(): void
     {
         $account = (new Account(self::VALID))->setDomain('example.org');
