@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 use ReflectionClass;
+use ReflectionNamedType;
 use ReflectionProperty;
+use ReflectionUnionType;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 /**
  * Checks the declared properties of a data set class: that each declaration
- * has an effect, and that the validation rules agree with the type.
+ * has an effect, that a data set can hold the type, and that the validation
+ * rules agree with the type.
  *
  * `Schema` adds the rules that a type gives, so a type has its rule. The check
  * finds a rule of the `Validate` attribute that lets a null or absent value
@@ -18,6 +21,12 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
  */
 final class TypeCheck
 {
+    /**
+     * The types that a declared property can have, next to `mixed` and a data
+     * set class.
+     */
+    private const TYPES = ['string', 'bool', 'int', 'float', 'array'];
+
     /**
      * Get the problems of the given data set class and of the data sets that
      * it nests.
@@ -112,6 +121,10 @@ final class TypeCheck
                 $problems[] = sprintf('%s::$%s has a default value. A data set ignores it.', $class, $name);
             }
 
+            if ($isField && $declared && ($problem = self::typeProblem($property)) !== null) {
+                $problems[] = sprintf('%s::$%s %s', $class, $name, $problem);
+            }
+
             if (!self::hasAttribute($property)) {
                 continue;
             }
@@ -132,6 +145,50 @@ final class TypeCheck
         }
 
         return $problems;
+    }
+
+    /**
+     * Get the problem of the type of the given property, if a data set cannot
+     * hold a value of that type.
+     */
+    private static function typeProblem(ReflectionProperty $property): ?string
+    {
+        $type = $property->getType();
+
+        if ($type === null) {
+            return null;
+        }
+
+        if ($type instanceof ReflectionNamedType) {
+            $name = $type->getName();
+
+            if ($name === 'mixed' || in_array($name, self::TYPES, true) || is_subclass_of($name, DataSet::class)) {
+                return null;
+            }
+
+            return sprintf(
+                'has the type %s. Use string, bool, int, float, array, mixed or a data set class.',
+                $name
+            );
+        }
+
+        if ($type instanceof ReflectionUnionType) {
+            foreach ($type->getTypes() as $member) {
+                if (
+                    !$member instanceof ReflectionNamedType
+                    || !in_array($member->getName(), [...self::TYPES, 'null'], true)
+                ) {
+                    return sprintf(
+                        'has the type %s. A union type can hold string, bool, int, float, array and null.',
+                        $type
+                    );
+                }
+            }
+
+            return null;
+        }
+
+        return sprintf('has the type %s. Use one type or a union type.', $type);
     }
 
     /**

@@ -22,13 +22,22 @@ final class Coercion
      * Convert the given value to the given type. A value that has no
      * conversion stays as it is.
      *
+     * An empty string becomes null if the type is nullable and is not `string`:
+     * the validator does not apply the rules of an optional field to an empty
+     * string.
+     *
      * @param mixed $value Value as sent
-     * @param string|null $type `bool`, `int` or `float`. No other type converts
+     * @param string|null $type Name of the declared type, or null for no type, `mixed` or a union
+     * @param bool $nullable True if the declared type accepts null
      *
      * @return mixed
      */
-    public static function coerce($value, ?string $type)
+    public static function coerce($value, ?string $type, bool $nullable = false)
     {
+        if ($value === '' && $nullable && $type !== null && $type !== 'string') {
+            return null;
+        }
+
         switch ($type) {
             case 'bool':
                 if (in_array($value, self::TRUE, true)) {
@@ -37,9 +46,10 @@ final class Coercion
 
                 return in_array($value, self::FALSE, true) ? false : $value;
             case 'int':
-                return is_string($value) && filter_var($value, FILTER_VALIDATE_INT) !== false
-                    ? (int) $value
-                    : $value;
+                // The `integer` rule accepts each value that this filter accepts.
+                $int = is_scalar($value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+
+                return $int === false ? $value : $int;
             case 'float':
                 return is_int($value) || (is_string($value) && is_numeric($value))
                     ? (float) $value
@@ -60,7 +70,7 @@ final class Coercion
     {
         foreach ($schema->fields as $field) {
             if (array_key_exists($field->name, $values)) {
-                $values[$field->name] = self::coerce($values[$field->name], $field->type);
+                $values[$field->name] = self::coerce($values[$field->name], $field->type, $field->nullable);
             }
         }
 

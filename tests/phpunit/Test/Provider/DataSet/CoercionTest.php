@@ -54,6 +54,28 @@ class CoercionTest extends TestCase
         );
     }
 
+    public function testCoerceConvertsToAnIntegerEachValueThatTheIntegerRuleAccepts(): void
+    {
+        $this->assertSame(5, Coercion::coerce('5', 'int'));
+        $this->assertSame(5, Coercion::coerce(5.0, 'int'));
+        $this->assertSame(1, Coercion::coerce(true, 'int'));
+        $this->assertSame('5.5', Coercion::coerce('5.5', 'int'));
+        $this->assertSame(5.5, Coercion::coerce(5.5, 'int'));
+        $this->assertFalse(Coercion::coerce(false, 'int'));
+        $this->assertSame([], Coercion::coerce([], 'int'));
+    }
+
+    public function testCoerceConvertsAnEmptyStringToNullForANullableTypeThatIsNotString(): void
+    {
+        $this->assertNull(Coercion::coerce('', 'int', true));
+        $this->assertNull(Coercion::coerce('', 'bool', true));
+        $this->assertNull(Coercion::coerce('', 'array', true));
+        $this->assertNull(Coercion::coerce('', NameServer::class, true));
+        $this->assertSame('', Coercion::coerce('', 'int'));
+        $this->assertSame('', Coercion::coerce('', 'string', true));
+        $this->assertSame('', Coercion::coerce('', null, true));
+    }
+
     public function testNestMakesDataSetsFromNestedData(): void
     {
         $values = Coercion::nest([

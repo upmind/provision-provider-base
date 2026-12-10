@@ -627,11 +627,16 @@ declared type:
 | `bool` | `boolean` | `false`, `0`, `"0"` | `false` |
 | `bool` | `accepted` | `"yes"`, `"on"`, `"true"` | `true` |
 | `bool` | `declined` | `"no"`, `"off"`, `"false"` | `false` |
-| `int` | `integer` | `"2083"` | `2083` |
+| `int` | `integer` | `"2083"`, `2083.0` | `2083` |
 | `float` | `numeric` | `10`, `"10"` | `10.0` |
+| Nullable, not `string`, e.g., `?int` | `nullable` | `""` | `null` |
 
 A value of any other type stays as sent, also for a union type such as
 `string|int|null`.
+
+The validator does not apply the rules of an optional field to an empty
+string. Thus an empty string is null for a nullable type that cannot hold a
+string. For `?string` it stays an empty string.
 
 - `raw()` returns the values as sent.
 - `toArray()` returns the converted values.
@@ -673,6 +678,9 @@ public protected(set) array $tags;
 
 The registry reports an error for a data set that breaks these rules:
 
+- The type of a property is `string`, `bool`, `int`, `float`, `array`, `mixed`
+  or a data set class, or a union of `string`, `bool`, `int`, `float`, `array`
+  and `null`. A data set cannot hold any other type, e.g., an enum.
 - A property that is not nullable has rules that reject a null and an absent
   value: `required`, or `present` on a `string` or `array` property. A
   conditional rule such as `required_if` needs a nullable type.

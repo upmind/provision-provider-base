@@ -81,9 +81,11 @@ All notable changes to the package will be documented in this file.
 - Convert the values of declared `bool`, `int` and `float` properties to the declared type
   - Validation uses the values as sent. `raw()` returns the values as sent
   - `toArray()` returns the converted values, for a data set with declared properties only
+  - An empty string is null for a nullable property whose type is not `string`
 - Add `TypeCheck`, which reports a property that is not nullable whose rules accept a null or absent value
   - It also reports a property with an attribute that is not public, a `private(set)` property, a
     default value and an attribute on a class with a `rules()` method
+  - It also reports a type that a data set cannot hold, e.g., an enum or a class that is not a data set
   - The registry throws `RegistryError` for such a data set
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
   - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getIdentifier()`, `getLabel()` and `getDescription()`

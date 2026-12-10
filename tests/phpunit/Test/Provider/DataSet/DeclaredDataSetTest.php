@@ -20,10 +20,12 @@ use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
 use Upmind\ProvisionBase\TestStub\Declared\BadDeclarations;
+use Upmind\ProvisionBase\TestStub\Declared\BadTypes;
 use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
 use Upmind\ProvisionBase\TestStub\Declared\PlainProperties;
+use Upmind\ProvisionBase\TestStub\Declared\Protocol;
 use Upmind\ProvisionBase\TestStub\Declared\ResellerAccount;
 use Upmind\ProvisionBase\TestStub\Declared\RulesAndAttributes;
 use Upmind\ProvisionBase\TestStub\TestDataSet;
@@ -460,6 +462,59 @@ class DeclaredDataSetTest extends TestCase
         $this->assertNull($data->domain);
     }
 
+    public function testEmptyStringOfANullableTypeIsNull(): void
+    {
+        $data = new Inferred([
+            'username' => 'bob',
+            'domain' => '',
+            'port' => 2083,
+            'disk_gb' => '',
+            'sandbox' => false,
+            'terms' => true,
+            'tags' => [],
+            'customer_id' => 5,
+            'reference' => '',
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'secondary_ns' => '',
+            'plan' => '4wd',
+            'permissions' => '',
+            'level' => '',
+        ]);
+
+        $this->assertSame([], $this->errorsOf($data));
+        $this->assertNull($data->disk_gb);
+        $this->assertNull($data->secondary_ns);
+        $this->assertNull($data->permissions);
+        $this->assertNull($data->level);
+        $this->assertNull($data['level']);
+        $this->assertNull($data->toArray()['level']);
+        $this->assertSame('', $data->raw()['level']);
+        $this->assertSame('', $data->domain);
+        $this->assertSame('', $data->reference);
+    }
+
+    public function testIntegerPropertyReadsEachValueThatTheRuleAccepts(): void
+    {
+        $valid = [
+            'username' => 'bob',
+            'sandbox' => false,
+            'terms' => true,
+            'tags' => [],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+        ];
+
+        foreach ([2083, '2083', 2083.0] as $port) {
+            $data = new Inferred($valid + ['port' => $port]);
+
+            $this->assertSame([], $this->errorsOf($data));
+            $this->assertSame(2083, $data->port);
+        }
+
+        $this->assertSame(['port'], $this->errorsOf(new Inferred($valid + ['port' => 2083.5])));
+    }
+
     public function testOptionsGiveTheInRule(): void
     {
         $rules = Inferred::rules()->raw();
@@ -559,6 +614,25 @@ class DeclaredDataSetTest extends TestCase
                 BadDeclarations::class . '::$retries has a default value. A data set ignores it.',
             ],
             TypeCheck::problems(BadDeclarations::class)
+        );
+    }
+
+    public function testTypeCheckReportsTypesThatADataSetCannotHold(): void
+    {
+        $this->assertSame(
+            [
+                BadTypes::class . '::$protocol has the type ' . Protocol::class
+                    . '. Use string, bool, int, float, array, mixed or a data set class.',
+                BadTypes::class . '::$created_at has the type DateTimeImmutable'
+                    . '. Use string, bool, int, float, array, mixed or a data set class.',
+                BadTypes::class . '::$items has the type iterable'
+                    . '. Use string, bool, int, float, array, mixed or a data set class.',
+                BadTypes::class . '::$parent has the type self'
+                    . '. Use string, bool, int, float, array, mixed or a data set class.',
+                BadTypes::class . '::$port has the type ' . Protocol::class . '|int|null'
+                    . '. A union type can hold string, bool, int, float, array and null.',
+            ],
+            TypeCheck::problems(BadTypes::class)
         );
     }
 

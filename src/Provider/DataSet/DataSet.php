@@ -143,9 +143,12 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
         $value = $this->recursiveToArray($value); // convert to raw array(s)
 
         $this->rawValues[$key] = $value;
+        $field = Schema::of(static::class)->fields[$key] ?? null;
+
         $this->values[$key] = Coercion::coerce(
             $this->castValue($key, $value), //cast to data set if appropriate
-            (Schema::of(static::class)->fields[$key] ?? null)?->type
+            $field?->type,
+            $field !== null && $field->nullable
         );
 
         $this->validator = null;
