@@ -10,6 +10,7 @@ use Illuminate\Contracts\Validation\Factory as FactoryContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use TypeError;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
@@ -17,10 +18,13 @@ use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\Option;
+use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
+use Upmind\ProvisionBase\Provider\DataSet\Validate;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
 use Upmind\ProvisionBase\TestStub\Declared\BadDeclarations;
+use Upmind\ProvisionBase\TestStub\Declared\BadRules;
 use Upmind\ProvisionBase\TestStub\Declared\BadTypes;
 use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
@@ -28,7 +32,11 @@ use Upmind\ProvisionBase\TestStub\Declared\NameServer;
 use Upmind\ProvisionBase\TestStub\Declared\PlainProperties;
 use Upmind\ProvisionBase\TestStub\Declared\Protocol;
 use Upmind\ProvisionBase\TestStub\Declared\ResellerAccount;
+use Upmind\ProvisionBase\TestStub\Declared\ReservedName;
 use Upmind\ProvisionBase\TestStub\Declared\RulesAndAttributes;
+use Upmind\ProvisionBase\TestStub\Declared\RulesAndProperty;
+use Upmind\ProvisionBase\TestStub\Declared\RulesLoop;
+use Upmind\ProvisionBase\TestStub\Declared\RulesWithDeclaredChild;
 use Upmind\ProvisionBase\TestStub\TestDataSet;
 
 class DeclaredDataSetTest extends TestCase
@@ -636,6 +644,83 @@ class DeclaredDataSetTest extends TestCase
                 BadTypes::class . '::$parent nests its own class. A data set cannot contain itself.',
             ],
             TypeCheck::problems(BadTypes::class)
+        );
+    }
+
+    public function testTypeCheckReportsRulesThatADataSetCannotUse(): void
+    {
+        $this->assertSame(
+            [
+                BadRules::class . '::$upper has a property hook. Use a method.',
+                BadRules::class . '::$tags has a ValidateEach attribute with no rules.',
+                BadRules::class . '::$servers has more than one data set class in ValidateEach. Give one.',
+                BadRules::class . '::$primary_ns has the data set rule ' . NameServer::class
+                    . ' but its type is array. Use the class as the type, or ValidateEach for a list.',
+                BadRules::class . '::$username has the rule required|max:5.'
+                    . ' Give each rule as its own value, not with | between the rules.',
+                BadRules::class . '::$domain has the rule requird. Validation rule requird is not supported.',
+                BadRules::class . '::$owner has the rule exists:users.'
+                    . ' Validation rule exists is blocked because it queries a database.',
+            ],
+            TypeCheck::problems(BadRules::class)
+        );
+    }
+
+    public function testTypeCheckReportsAFieldWithTheNameOfAParentProperty(): void
+    {
+        $this->assertSame(
+            [
+                ReservedName::class . '::$message has the name of a property of ' . ResultData::class
+                    . '. Use another name.',
+            ],
+            TypeCheck::problems(ReservedName::class)
+        );
+    }
+
+    public function testTypeCheckReadsADataSetWithARulesMethodAndItsNestedDataSets(): void
+    {
+        $this->assertSame(
+            [
+                RulesAndProperty::class . '::$username hides the value of the field in rules().'
+                    . ' Remove the property or the rules() method.',
+                ReservedName::class . '::$message has the name of a property of ' . ResultData::class
+                    . '. Use another name.',
+            ],
+            TypeCheck::problems(RulesAndProperty::class)
+        );
+        $this->assertSame(
+            [RulesLoop::class . '::$parent nests its own class. A data set cannot contain itself.'],
+            TypeCheck::problems(RulesLoop::class)
+        );
+    }
+
+    public function testAttributeThatPhpCannotMakeNamesTheProperty(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('::$username: Attribute');
+
+        // Static analysis rejects this class, so the test makes it at run time.
+        eval(sprintf(
+            'new class extends %s { #[\\%2$s("nullable")] #[\\%2$s("max:5")] public ?string $username; };',
+            DataSet::class,
+            Validate::class
+        ));
+    }
+
+    public function testDataSetWithARulesMethodGivesTheArrayOfEachNestedDataSet(): void
+    {
+        $data = new RulesWithDeclaredChild([
+            'priority' => '5',
+            'server' => ['host' => 'ns1.example.com', 'priority' => '10'],
+        ]);
+
+        $this->assertSame(
+            ['priority' => '5', 'server' => ['host' => 'ns1.example.com', 'priority' => 10]],
+            $data->toArray()
+        );
+        $this->assertSame(
+            ['priority' => '5', 'server' => ['host' => 'ns1.example.com', 'priority' => '10']],
+            $data->raw()
         );
     }
 

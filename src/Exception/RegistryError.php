@@ -38,7 +38,7 @@ final class RegistryError extends \LogicException implements ProvisionException
      */
     public static function forDataSetTypeProblems(array $problems): self
     {
-        return new static(implode(' ', $problems));
+        return new static(implode("\n", $problems));
     }
 
     public static function forUninstantiableProviderClass($class): self

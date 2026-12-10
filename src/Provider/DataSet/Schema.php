@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
+use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionType;
+use Throwable;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 /**
@@ -107,6 +109,8 @@ final class Schema
 
     /**
      * @param class-string<DataSet> $class
+     *
+     * @throws LogicException If an attribute of a property is not correct
      */
     private static function read(string $class): self
     {
@@ -117,8 +121,18 @@ final class Schema
         $fields = [];
 
         foreach ((new ReflectionClass($class))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if (!$property->isStatic()) {
+            if ($property->isStatic()) {
+                continue;
+            }
+
+            try {
                 $fields[$property->getName()] = self::readField($property);
+            } catch (Throwable $e) {
+                throw new LogicException(
+                    sprintf('%s::$%s: %s', $class, $property->getName(), $e->getMessage()),
+                    0,
+                    $e
+                );
             }
         }
 

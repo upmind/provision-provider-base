@@ -81,12 +81,20 @@ All notable changes to the package will be documented in this file.
 - Convert the values of declared `bool`, `int` and `float` properties to the declared type
   - Validation uses the values as sent. `raw()` returns the values as sent
   - `toArray()` returns the converted values, for a data set with declared properties only
+  - Each nested data set gives its own array: a data set with a `rules()` method gives the converted values of a
+    nested data set with declared properties
   - An empty string is null for a nullable property whose type is not `string`
 - Add `TypeCheck`, which reports a property that is not nullable whose rules accept a null or absent value
   - It also reports a property with an attribute that is not public, a `private(set)` property, a
     default value and an attribute on a class with a `rules()` method
   - It also reports a type that a data set cannot hold, e.g., an enum or a class that is not a data set
   - It also reports a data set that contains its own class
+  - It also reports a property hook, a field with the name of a parent class property, a rule that is not
+    supported, rules with `|` in one argument, and a `ValidateEach` with no rules or with two data set classes
+  - It also reads a data set with a `rules()` method and the data sets that it nests, and reports a public
+    property that hides a field
+  - `RegistryError` has one problem on each line
+  - An attribute that PHP cannot make throws `LogicException` with the class and the property
   - The registry throws `RegistryError` for such a data set
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
   - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getLabel()` and `getDescription()`

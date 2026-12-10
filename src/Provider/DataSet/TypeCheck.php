@@ -8,6 +8,8 @@ use ReflectionClass;
 use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionUnionType;
+use Upmind\ProvisionBase\Exception\UnsupportedValidationRule;
+use Upmind\ProvisionBase\Laravel\Validation\SupportedRules;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 /**
@@ -60,10 +62,22 @@ final class TypeCheck
         $problems = self::declarationProblems($class);
 
         foreach (Schema::of($class)->fields as $field) {
-            $rules = $field->ruleNames();
+            $problems = array_merge($problems, self::fieldProblems($class, $field));
+        }
 
-            foreach (array_merge($field->rules, $field->each ?? []) as $rule) {
+        foreach ($class::rules()->raw() as $key => $rules) {
+            $name = explode('.', (string) $key, 2)[0];
+
+            foreach (RuleParser::explodeRules($rules) as $rule) {
+                if (!is_string($rule)) {
+                    continue;
+                }
+
                 if (!is_subclass_of($rule, DataSet::class)) {
+                    if (($problem = self::ruleProblem($rule)) !== null) {
+                        $problems[] = sprintf('%s::$%s has the rule %s. %s', $class, $name, $rule, $problem);
+                    }
+
                     continue;
                 }
 
@@ -71,7 +85,7 @@ final class TypeCheck
                     $problems[] = sprintf(
                         '%s::$%s nests %s. A data set cannot contain itself.',
                         $class,
-                        $field->name,
+                        $name,
                         $rule === $class ? 'its own class' : $rule . ', which contains this data set'
                     );
 
@@ -80,35 +94,98 @@ final class TypeCheck
 
                 $problems = array_merge($problems, self::check($rule, $checked, $containers));
             }
+        }
 
-            if (!$field->nullable && !self::requiresValue($field)) {
+        return $problems;
+    }
+
+    /**
+     * Get the problems of the rules, the options and the type of one declared
+     * property.
+     *
+     * @param class-string<DataSet> $class
+     *
+     * @return string[]
+     */
+    private static function fieldProblems(string $class, SchemaField $field): array
+    {
+        $problems = [];
+        $rules = $field->ruleNames();
+
+        if (!$field->nullable && !self::requiresValue($field)) {
+            $problems[] = sprintf(
+                '%s::$%s is not nullable but its rules do not require a value.',
+                $class,
+                $field->name
+            );
+        }
+
+        if ($field->options === []) {
+            $problems[] = sprintf('%s::$%s has a FieldOptions attribute with no values.', $class, $field->name);
+        }
+
+        $optionRules = $field->type === 'array' ? SchemaField::namesOf($field->each ?? []) : $rules;
+
+        if ($field->options !== null && count(array_keys($optionRules, 'in', true)) > 1) {
+            $problems[] = sprintf('%s::$%s has options and an in rule. Use one of them.', $class, $field->name);
+        }
+
+        if ($field->each !== null && $field->type !== 'array') {
+            $problems[] = sprintf(
+                '%s::$%s has item rules but its type is not array.',
+                $class,
+                $field->name
+            );
+        }
+
+        if ($field->each === []) {
+            $problems[] = sprintf('%s::$%s has a ValidateEach attribute with no rules.', $class, $field->name);
+        }
+
+        foreach (['Validate' => $field->rules, 'ValidateEach' => $field->each ?? []] as $attribute => $list) {
+            $classes = array_values(array_filter(
+                $list,
+                static fn (string $rule): bool => is_subclass_of($rule, DataSet::class)
+            ));
+
+            if (count($classes) > 1) {
                 $problems[] = sprintf(
-                    '%s::$%s is not nullable but its rules do not require a value.',
+                    '%s::$%s has more than one data set class in %s. Give one.',
                     $class,
-                    $field->name
+                    $field->name,
+                    $attribute
                 );
             }
 
-            if ($field->options === []) {
-                $problems[] = sprintf('%s::$%s has a FieldOptions attribute with no values.', $class, $field->name);
-            }
-
-            $optionRules = $field->type === 'array' ? SchemaField::namesOf($field->each ?? []) : $rules;
-
-            if ($field->options !== null && count(array_keys($optionRules, 'in', true)) > 1) {
-                $problems[] = sprintf('%s::$%s has options and an in rule. Use one of them.', $class, $field->name);
-            }
-
-            if ($field->each !== null && $field->type !== 'array') {
+            if ($attribute === 'Validate' && $classes !== [] && $field->type !== null && !$field->isDataSet()) {
                 $problems[] = sprintf(
-                    '%s::$%s has item rules but its type is not array.',
+                    '%s::$%s has the data set rule %s but its type is %s.'
+                        . ' Use the class as the type, or ValidateEach for a list.',
                     $class,
-                    $field->name
+                    $field->name,
+                    $classes[0],
+                    $field->type
                 );
             }
         }
 
         return $problems;
+    }
+
+    /**
+     * Get the problem of the given rule, if a data set cannot use it.
+     */
+    private static function ruleProblem(string $rule): ?string
+    {
+        try {
+            SupportedRules::assertSupported($rule);
+        } catch (UnsupportedValidationRule $e) {
+            return str_contains(explode(':', $rule, 2)[0], '|')
+                ? 'Give each rule as its own value, not with | between the rules.'
+                : rtrim($e->getMessage(), '.') . '.';
+        }
+
+        return null;
     }
 
     /**
@@ -124,6 +201,11 @@ final class TypeCheck
         $declared = Schema::of($class)->isDeclared();
         $problems = [];
 
+        $ruleFields = [];
+        foreach ($declared ? [] : array_keys($class::rules()->raw()) as $key) {
+            $ruleFields[explode('.', (string) $key, 2)[0]] = true;
+        }
+
         foreach ((new ReflectionClass($class))->getProperties() as $property) {
             $name = $property->getName();
             $isField = $property->isPublic() && !$property->isStatic();
@@ -138,6 +220,27 @@ final class TypeCheck
 
             if ($isField && $declared && ($problem = self::typeProblem($property)) !== null) {
                 $problems[] = sprintf('%s::$%s %s', $class, $name, $problem);
+            }
+
+            if ($isField && $declared && $property->hasHooks()) {
+                $problems[] = sprintf('%s::$%s has a property hook. Use a method.', $class, $name);
+            }
+
+            if ($isField && $declared && ($owner = self::reservedBy($property)) !== null) {
+                $problems[] = sprintf(
+                    '%s::$%s has the name of a property of %s. Use another name.',
+                    $class,
+                    $name,
+                    $owner
+                );
+            }
+
+            if ($isField && !$declared && !self::hasAttribute($property) && isset($ruleFields[$name])) {
+                $problems[] = sprintf(
+                    '%s::$%s hides the value of the field in rules(). Remove the property or the rules() method.',
+                    $class,
+                    $name
+                );
             }
 
             if (!self::hasAttribute($property)) {
@@ -160,6 +263,25 @@ final class TypeCheck
         }
 
         return $problems;
+    }
+
+    /**
+     * Get the parent class that has a property of the same name which is not
+     * public, if any. The data set cannot manage such a property as a field.
+     */
+    private static function reservedBy(ReflectionProperty $property): ?string
+    {
+        $parent = $property->getDeclaringClass()->getParentClass();
+
+        while ($parent !== false) {
+            if ($parent->hasProperty($property->getName()) && !$parent->getProperty($property->getName())->isPublic()) {
+                return $parent->getName();
+            }
+
+            $parent = $parent->getParentClass();
+        }
+
+        return null;
     }
 
     /**

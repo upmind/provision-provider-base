@@ -477,12 +477,9 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function toArray()
     {
-        if (!Schema::of(static::class)->isDeclared()) {
-            return $this->raw();
-        }
-
         $this->autoValidate();
 
+        // Each nested data set gives its own array.
         return $this->recursiveToArray($this->values);
     }
 

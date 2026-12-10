@@ -18,6 +18,7 @@ use Upmind\ProvisionBase\TestStub\Declared\BadTypes;
 use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
+use Upmind\ProvisionBase\TestStub\Declared\RulesLoop;
 use Upmind\ProvisionBase\TestStub\TestParentDataSet;
 
 class DataSetMetadataTest extends TestCase
@@ -190,6 +191,14 @@ class DataSetMetadataTest extends TestCase
         $this->expectExceptionMessage('::$parent nests its own class. A data set cannot contain itself.');
 
         $this->register(BadTypes::class)->enumerateData();
+    }
+
+    public function testEnumerationRejectsADataSetWithARulesMethodThatContainsItself(): void
+    {
+        $this->expectException(RegistryError::class);
+        $this->expectExceptionMessage('::$parent nests its own class. A data set cannot contain itself.');
+
+        $this->register(RulesLoop::class)->enumerateData();
     }
 
     public function testMetadataSurvivesSerialization(): void

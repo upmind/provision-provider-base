@@ -687,10 +687,21 @@ The registry reports an error for a data set that breaks these rules:
   value: `required`, or `present` on a `string` or `array` property. A
   conditional rule such as `required_if` needs a nullable type.
 - A property with a data set attribute is public and is not static.
-- A public property is not `private(set)`.
+- A public property is not `private(set)`, and has no property hook.
 - A property has no default value other than `null`.
-- A class with a `rules()` method has no data set attributes on its properties.
+- A field does not have the name of a property of a parent class that is not
+  public: `message` and `debug` of `ResultData`, and `values`, `rawValues`,
+  `rules` and `validator` of `DataSet`.
+- Each rule is a supported rule or a data set class. Each rule is its own
+  argument: `'required', 'max:5'`, not `'required|max:5'`.
+- `ValidateEach` has rules, and one data set class at most. A data set class
+  in `Validate` is also the type of the property.
+- A class with a `rules()` method has no data set attributes on its
+  properties, and no public property with the name of a field.
 - A property with `FieldOptions` has values, and has no `in` rule of its own.
+
+The check also reads the rules of a data set with a `rules()` method, and
+each data set that it nests.
 
 [TypeCheck](./src/Provider/DataSet/TypeCheck.php) returns the problems of a
 class, e.g., for a test.
@@ -798,7 +809,8 @@ class Greeting extends ResultData
 A data set can declare a public static `rules()` method in place of
 properties. The method returns a [Rules](./src/Provider/DataSet/Rules.php)
 object. Such a data set has no type conversion and no field metadata:
-`toArray()` returns the values as sent.
+`toArray()` returns the values as sent. A nested data set with declared
+properties gives its converted values.
 
 ```php
 <?php
@@ -816,6 +828,48 @@ class PersonData extends DataSet
     }
 }
 ```
+
+### Migrate a Data Set to Properties
+
+Migrate one class at a time. A class has a `rules()` method or declared
+properties, not both. A data set of one style can nest a data set of the other
+style.
+
+1. For each key of `rules()`, declare a `public protected(set)` property with
+   the same name. Take the type from the `@property-read` docblock.
+2. Remove the rules that the type gives. Put each other rule in `Validate`.
+3. Move the rules of a `key.*` entry to `ValidateEach`.
+4. For a data set class in the rules, use the class as the property type. For
+   a list of data sets, use `ValidateEach`.
+5. Remove the `rules()` method and the `@property-read` docblocks.
+6. Assert in a test that `TypeCheck::problems()` returns an empty array for the
+   class.
+
+| `rules()` | Property |
+|---|---|
+| `'name' => ['required', 'string', 'max:50']` | `#[Validate('max:50')]`<br>`public protected(set) string $name;` |
+| `'port' => ['nullable', 'integer']` | `public protected(set) ?int $port;` |
+| `'period' => ['required_if:renew,1', 'integer']` | `#[Validate('required_if:renew,1')]`<br>`public protected(set) ?int $period;` |
+| `'tags' => ['present', 'array']`<br>`'tags.*' => ['string']` | `#[Validate('present')]`<br>`#[ValidateEach('string')]`<br>`public protected(set) array $tags;` |
+| `'ns' => ['required', NameServer::class]` | `public protected(set) NameServer $ns;` |
+| `'plan' => ['required', 'in:basic,pro']` | `#[FieldOptions('basic', 'pro')]`<br>`public protected(set) string $plan;` |
+
+A key with a dot that is not `key.*`, e.g., `address.city` or `items.*.name`,
+has no attribute. Make a data set class for the nested data.
+
+The behaviour of a migrated class changes in these ways:
+
+- A property gives the converted value, and so does `toArray()`: `"2083"`
+  gives `2083` for an `int` property. `raw()` gives the values as sent.
+- An empty string gives `null` for a nullable property that is not a `string`.
+- The type adds its rule. A field with the rule `numeric` and the type
+  `?string` now also has the rule `string`, and rejects the number `5`. Use
+  the type that agrees with the rule, e.g., `?float`.
+- A property that is not nullable needs a rule that requires a value. A field
+  with `sometimes` or `required_if` needs a nullable type.
+- A field with the name of a property of a parent class cannot be a declared
+  property, e.g., `message` on a `ResultData`. Keep the `rules()` method for
+  such a class, or rename the field.
 
 ## Validation Conformance
 
