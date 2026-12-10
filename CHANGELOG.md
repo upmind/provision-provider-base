@@ -94,6 +94,7 @@ All notable changes to the package will be documented in this file.
   - `string`, `bool`, `int`, `float` and `array` give `string`, `boolean`, `integer`, `numeric` and `array`
   - A rule of `#[Validate]` that does the same job replaces the inferred rule, e.g., `present`, `accepted` or `list`
 - Add `#[Options]`, which gives the `in` rule of a field and a label for each value
+  - Each argument is a value or an `Option` with a value and a label
   - Add `FieldRegister::getOptions()`. A field with an `in` rule has options with default labels
 - Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
 - Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key

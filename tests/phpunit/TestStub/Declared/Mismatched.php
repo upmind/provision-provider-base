@@ -30,6 +30,6 @@ class Mismatched extends DataSet
     #[Options('a', 'b')]
     public protected(set) ?string $plan;
 
-    #[Options([])]
+    #[Options]
     public protected(set) ?string $protocol;
 }

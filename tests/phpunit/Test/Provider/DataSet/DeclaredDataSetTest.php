@@ -10,11 +10,12 @@ use Illuminate\Contracts\Validation\Factory as FactoryContract;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use TypeError;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Laravel\ValidationServiceProvider;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\Option;
 use Upmind\ProvisionBase\Provider\DataSet\Options;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
@@ -554,18 +555,25 @@ class DeclaredDataSetTest extends TestCase
     public function testOptionsHaveLabels(): void
     {
         $this->assertSame(
-            [['value' => 'monthly', 'label' => 'Monthly'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
-            (new Options(['monthly' => 'Monthly', '4wd' => '4-Wheel Drive']))->options
+            [['value' => 'monthly', 'label' => 'Per month'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
+            (new Options(new Option('monthly', 'Per month'), new Option('4wd', label: '4-Wheel Drive')))->options
         );
         $this->assertSame(
             [['value' => 'ssh', 'label' => 'SSH'], ['value' => 'per_month', 'label' => 'Per month']],
-            (new Options('ssh', 'per_month'))->options
+            (new Options('ssh', new Option('per_month')))->options,
+            'A value and an option with no label have the default label'
         );
         $this->assertSame(
             [['value' => '0', 'label' => 'No'], ['value' => '1', 'label' => 'Yes']],
-            (new Options(['No', 'Yes']))->options,
-            'The keys of an array are the values'
+            (new Options(new Option(0, 'No'), new Option(1, 'Yes')))->options
         );
+    }
+
+    public function testOptionsDoNotAcceptAnArray(): void
+    {
+        $this->expectException(TypeError::class);
+
+        new Options(...[['ssh', 'ftp']]);
     }
 
     public function testOptionRuleQuotesAValueThatNeedsIt(): void
@@ -574,13 +582,6 @@ class DeclaredDataSetTest extends TestCase
 
         $this->assertSame('in:a,"b,c","say ""hi""",""', $options->rule());
         $this->assertSame(['a', 'b,c', 'say "hi"', ''], array_column(Options::fromRules([$options->rule()]), 'value'));
-    }
-
-    public function testOptionsAsLabelsAndAsValuesDoNotMix(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        new Options(['a' => 'A'], 'b');
     }
 
     public function testTypeCheckAcceptsTypesThatAgreeWithTheRules(): void

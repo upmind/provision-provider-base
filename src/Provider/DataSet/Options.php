@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 use Attribute;
-use InvalidArgumentException;
 use Upmind\ProvisionBase\Registry\Metadata\Label;
 
 /**
  * The values that a data set property accepts, with a label for each value.
  * On an array property, the values that each item accepts.
  *
- * Give labels by value, e.g., `#[Options(['4wd' => '4-Wheel Drive'])]`, or
- * give the values only, e.g., `#[Options('ssh', 'ftp')]`. The data set adds
- * the `in` rule.
+ * Give each value as it is, e.g., `#[Options('ssh', 'ftp')]`, or as an
+ * `Option` with a label, e.g., `#[Options(new Option('4wd', '4-Wheel Drive'))]`.
+ * The data set adds the `in` rule.
  */
 #[Attribute(Attribute::TARGET_PROPERTY)]
 final class Options
@@ -25,26 +24,16 @@ final class Options
     public readonly array $options;
 
     /**
-     * @param array<int|string, string>|int|string $options Labels by value, or the first value
-     * @param int|string ...$values More values, if the first argument is a value
-     *
-     * @throws InvalidArgumentException If an array of labels comes with more values
+     * @param Option|int|string ...$options A value has the default label
      */
-    public function __construct(array|int|string $options = [], int|string ...$values)
+    public function __construct(Option|int|string ...$options)
     {
-        if (!is_array($options)) {
-            $this->options = self::withDefaultLabels([$options, ...array_values($values)]);
-
-            return;
-        }
-
-        if ($values !== []) {
-            throw new InvalidArgumentException('Give the options as one array of labels by value, or as values only.');
-        }
-
         $list = [];
-        foreach ($options as $value => $label) {
-            $list[] = ['value' => (string) $value, 'label' => $label];
+        foreach ($options as $option) {
+            $value = (string) ($option instanceof Option ? $option->value : $option);
+            $label = $option instanceof Option ? $option->label : null;
+
+            $list[] = ['value' => $value, 'label' => $label ?? Label::fromOptionValue($value)];
         }
 
         $this->options = $list;

@@ -699,7 +699,7 @@ For a field with a fixed list of values, use the `Options` attribute. It gives
 the `in` rule, and a label for each value.
 
 ```php
-#[Options(['monthly' => 'Monthly', '4wd' => '4-Wheel Drive'])]
+#[Options(new Option('monthly', 'Per month'), new Option('4wd', '4-Wheel Drive'))]
 public protected(set) string $plan;
 
 #[Options('ssh', 'ftp')]
@@ -712,10 +712,12 @@ public protected(set) ?string $protocol;
 public protected(set) ?array $permissions;
 ```
 
-- An array gives the label of each value. The keys are the values.
-- A list of values gives default labels: `ssh` gives "SSH" and `per_month`
-  gives "Per month". A value that is not a lower case identifier is its own
+- Each argument is a value or an
+  [Option](./src/Provider/DataSet/Option.php). An `Option` has a value and a
   label.
+- A value, or an `Option` with no label, has the default label: `ssh` gives
+  "SSH" and `per_month` gives "Per month". A value that is not a lower case
+  identifier is its own label.
 - On an `array` property, the options apply to each item.
 
 `FieldRegister::getOptions()` returns the values and labels. For a field with
