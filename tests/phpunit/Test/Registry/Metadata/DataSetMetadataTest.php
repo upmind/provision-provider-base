@@ -35,16 +35,14 @@ class DataSetMetadataTest extends TestCase
     {
         $register = $this->register(Account::class);
 
-        $this->assertSame('account', $register->getIdentifier());
         $this->assertSame('Account information', $register->getLabel());
         $this->assertSame('Current state of an account.', $register->getDescription());
     }
 
-    public function testClassNameGivesTheDefaultIdentifierAndLabel(): void
+    public function testClassNameGivesTheDefaultLabel(): void
     {
         $register = $this->register(NameServer::class);
 
-        $this->assertSame('NameServer', $register->getIdentifier());
         $this->assertSame('Name server', $register->getLabel());
     }
 
@@ -54,7 +52,6 @@ class DataSetMetadataTest extends TestCase
 
         $this->assertNull($register->getMetadata());
         $this->assertNull($register->getDescription());
-        $this->assertSame('TestParentDataSet', $register->getIdentifier());
         $this->assertSame('Test parent data set', $register->getLabel());
     }
 

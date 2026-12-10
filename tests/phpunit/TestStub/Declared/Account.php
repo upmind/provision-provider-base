@@ -13,7 +13,6 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
 #[DataSetInfo(
     label: 'Account information',
     description: 'Current state of an account.',
-    identifier: 'account',
 )]
 class Account extends DataSet
 {

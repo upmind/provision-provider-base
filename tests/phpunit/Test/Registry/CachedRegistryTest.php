@@ -85,7 +85,6 @@ class CachedRegistryTest extends TestCase
 
         $this->assertSame(Inferred::rules()->expand(), $parameter['rules']);
         $this->assertSame(Account::rules()->expand(), $return['rules']);
-        $this->assertSame('account', $return['identifier']);
         $this->assertSame('Account information', $return['label']);
         $this->assertSame('Primary domain', $return['fields']['domain']['label']);
         $this->assertTrue($return['fields']['username']['identifier']);

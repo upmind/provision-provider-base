@@ -88,7 +88,7 @@ All notable changes to the package will be documented in this file.
   - It also reports a type that a data set cannot hold, e.g., an enum or a class that is not a data set
   - The registry throws `RegistryError` for such a data set
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
-  - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getIdentifier()`, `getLabel()` and `getDescription()`
+  - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getLabel()` and `getDescription()`
 - Infer rules from the type of a declared property
   - A type that is not nullable gives `required`. A nullable type gives `nullable`
   - `string`, `bool`, `int`, `float` and `array` give `string`, `boolean`, `integer`, `numeric` and `array`

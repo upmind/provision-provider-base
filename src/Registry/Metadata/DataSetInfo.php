@@ -15,13 +15,10 @@ final class DataSetInfo
     /**
      * @param string|null $label Display name. The class name gives the default
      * @param string|null $description What the data set is, as plain text
-     * @param string|null $identifier Stable name of the data set, unique in its category.
-     *                                The class name gives the default
      */
     public function __construct(
         public readonly ?string $label = null,
         public readonly ?string $description = null,
-        public readonly ?string $identifier = null,
     ) {
     }
 }

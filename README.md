@@ -572,7 +572,7 @@ attributes give the rest:
 | [ValidateEach](./src/Provider/DataSet/ValidateEach.php) | Array property | The rules of each item, or the data set class of each item. |
 | [Options](./src/Provider/DataSet/Options.php) | Property | The values that the field accepts, with a label for each value. |
 | [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
-| [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label, description and stable identifier of the data set. |
+| [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label and description of the data set. |
 
 A data set validates its data before it gives a value. If the data is invalid,
 the first read of a property throws an

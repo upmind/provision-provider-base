@@ -53,11 +53,10 @@ $readDataSet = static function (DataSetRegister $dataSet) use (&$calls): array {
         $calls += 4;
     }
 
-    $calls += 6;
+    $calls += 5;
 
     return [
         'class' => $dataSet->getClass(),
-        'identifier' => $dataSet->getIdentifier(),
         'label' => $dataSet->getLabel(),
         'description' => $dataSet->getDescription(),
         'rules' => $dataSet->getRules()->expand(),

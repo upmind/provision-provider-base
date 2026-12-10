@@ -240,14 +240,6 @@ class DataSetRegister implements RegisterInterface
     }
 
     /**
-     * Return the stable name of the data set. The class name gives the default.
-     */
-    public function getIdentifier(): string
-    {
-        return $this->getMetadata()?->identifier ?? class_basename($this->class);
-    }
-
-    /**
      * Return the display label. The class name gives the default.
      */
     public function getLabel(): string
