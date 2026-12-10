@@ -84,6 +84,8 @@ All notable changes to the package will be documented in this file.
   - Each nested data set gives its own array: a data set with a `rules()` method gives the converted values of a
     nested data set with declared properties
   - An empty string is null for a nullable property whose type is not `string`
+  - The first `string`, `integer`, `numeric` or `boolean` rule of `#[ValidateEach]` gives the type of each
+    array item, e.g., `integer` converts `"80"` to `80`
 - Add `TypeCheck`, which reports a property that is not nullable whose rules accept a null or absent value
   - It also reports a property with an attribute that is not public, a `private(set)` property, a
     default value and an attribute on a class with a `rules()` method

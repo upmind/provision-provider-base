@@ -19,6 +19,8 @@ final class SchemaField
      * @param string[]|null $each Validation rules of each array item, if any
      * @param Field|null $metadata Field metadata, if any
      * @param list<array{value: string, label: string}>|null $options Options of the `FieldOptions` attribute, if any
+     * @param string|null $itemType Type of each array item: `string`, `int`, `float` or `bool`. The item
+     *                              rules give it. Null if no item rule gives a type
      */
     public function __construct(
         public readonly string $name,
@@ -28,6 +30,7 @@ final class SchemaField
         public readonly ?array $each,
         public readonly ?Field $metadata,
         public readonly ?array $options = null,
+        public readonly ?string $itemType = null,
     ) {
     }
 

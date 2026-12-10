@@ -70,4 +70,22 @@ class Inferred extends DataSet
 
     #[Validate('in:a,b')]
     public protected(set) ?string $letter;
+
+    /**
+     * @var list<int>|null
+     */
+    #[ValidateEach('integer', 'min:1')]
+    public protected(set) ?array $ports;
+
+    /**
+     * @var list<string>|null
+     */
+    #[ValidateEach('string', 'numeric')]
+    public protected(set) ?array $amounts;
+
+    /**
+     * @var list<bool|null>|null
+     */
+    #[ValidateEach('nullable', 'boolean')]
+    public protected(set) ?array $flags;
 }

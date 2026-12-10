@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 /**
- * Converts the values of a data set: nested data to data sets, and a value to
- * the declared type of its property.
+ * Converts the values of a data set: nested data to data sets, a value to the
+ * declared type of its property, and an array item to the type of its rule.
  *
  * The validation rules accept more than one form of a value, e.g., `boolean`
  * accepts `true`, `1` and `"1"`. A data set validates the value as sent, then
@@ -60,6 +60,30 @@ final class Coercion
     }
 
     /**
+     * Convert the given value to the type of the given field, and each item
+     * of an array to the item type of the field.
+     *
+     * @param mixed $value Value as sent
+     *
+     * @return mixed
+     */
+    public static function field($value, SchemaField $field)
+    {
+        $value = self::coerce($value, $field->type, $field->nullable);
+
+        if ($field->itemType === null || !is_array($value)) {
+            return $value;
+        }
+
+        $nullable = in_array('nullable', SchemaField::namesOf($field->each ?? []), true);
+
+        return array_map(
+            static fn ($item) => self::coerce($item, $field->itemType, $nullable),
+            $value
+        );
+    }
+
+    /**
      * Convert the value of each declared property to its type.
      *
      * @param array<string, mixed> $values
@@ -70,7 +94,7 @@ final class Coercion
     {
         foreach ($schema->fields as $field) {
             if (array_key_exists($field->name, $values)) {
-                $values[$field->name] = self::coerce($values[$field->name], $field->type, $field->nullable);
+                $values[$field->name] = self::field($values[$field->name], $field);
             }
         }
 

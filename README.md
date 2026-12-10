@@ -638,6 +638,24 @@ The validator does not apply the rules of an optional field to an empty
 string. Thus an empty string is null for a nullable type that cannot hold a
 string. For `?string` it stays an empty string.
 
+PHP has no type for an array item, so the item rules give it. The first
+`string`, `integer`, `numeric` or `boolean` rule of `ValidateEach` gives the
+type of each item:
+
+```php
+/**
+ * @var list<int>
+ */
+#[ValidateEach('integer', 'min:1')]
+public protected(set) array $ports; // ["80", 443] gives [80, 443]
+
+/**
+ * @var list<string>
+ */
+#[ValidateEach('string', 'numeric')]
+public protected(set) array $amounts; // ["1.50"] stays ["1.50"]
+```
+
 - `raw()` returns the values as sent.
 - `toArray()` returns the converted values.
 
@@ -862,6 +880,8 @@ The behaviour of a migrated class changes in these ways:
 - A property gives the converted value, and so does `toArray()`: `"2083"`
   gives `2083` for an `int` property. `raw()` gives the values as sent.
 - An empty string gives `null` for a nullable property that is not a `string`.
+- An item rule converts each array item: `integer` gives `int` items,
+  `numeric` gives `float` items and `boolean` gives `bool` items.
 - The type adds its rule. A field with the rule `numeric` and the type
   `?string` now also has the rule `string`, and rejects the number `5`. Use
   the type that agrees with the rule, e.g., `?float`.

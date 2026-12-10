@@ -15,6 +15,7 @@ use Upmind\ProvisionBase\Provider\DataSet\Coercion;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\Schema;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
+use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
 use Upmind\ProvisionBase\TestStub\TestNameDataSet;
 use Upmind\ProvisionBase\TestStub\TestParentDataSet;
@@ -74,6 +75,24 @@ class CoercionTest extends TestCase
         $this->assertSame('', Coercion::coerce('', 'int'));
         $this->assertSame('', Coercion::coerce('', 'string', true));
         $this->assertSame('', Coercion::coerce('', null, true));
+    }
+
+    public function testFieldConvertsEachItemOfAnArrayToTheTypeOfTheItemRule(): void
+    {
+        $fields = Schema::of(Inferred::class)->fields;
+
+        $this->assertSame('int', $fields['ports']->itemType);
+        $this->assertSame('string', $fields['amounts']->itemType);
+        $this->assertSame('bool', $fields['flags']->itemType);
+        $this->assertSame('string', $fields['tags']->itemType);
+        $this->assertNull($fields['permissions']->itemType);
+        $this->assertNull($fields['port']->itemType);
+
+        $this->assertSame(['a' => 1, 'b' => 2], Coercion::field(['a' => '1', 'b' => 2], $fields['ports']));
+        $this->assertSame(['x', 5.5], Coercion::field(['x', 5.5], $fields['ports']));
+        $this->assertNull(Coercion::field(null, $fields['ports']));
+        $this->assertNull(Coercion::field('', $fields['ports']));
+        $this->assertSame([true, null], Coercion::field([1, ''], $fields['flags']));
     }
 
     public function testNestMakesDataSetsFromNestedData(): void

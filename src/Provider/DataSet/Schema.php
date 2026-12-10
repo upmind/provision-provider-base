@@ -23,6 +23,9 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
  * The type of a property gives rules: `nullable` or `required`, and the rule
  * of a `string`, `bool`, `int`, `float` or `array` type. A rule of the
  * `Validate` attribute that does the same job stops the inferred rule.
+ *
+ * PHP has no type for an array item. The first `string`, `integer`, `numeric`
+ * or `boolean` rule of the `ValidateEach` attribute gives the item type.
  */
 final class Schema
 {
@@ -38,6 +41,21 @@ final class Schema
         'int' => ['integer'],
         'float' => ['numeric', 'decimal', 'integer'],
         'array' => ['array', 'list'],
+    ];
+
+    /**
+     * The type of an array item that each item rule gives. The first of these
+     * rules in the `ValidateEach` attribute gives the type.
+     *
+     * @var array<string, string>
+     */
+    private const ITEM_TYPES = [
+        'string' => 'string',
+        'integer' => 'int',
+        'int' => 'int',
+        'numeric' => 'float',
+        'boolean' => 'bool',
+        'bool' => 'bool',
     ];
 
     /**
@@ -187,7 +205,8 @@ final class Schema
             $rules,
             $each,
             $metadata,
-            $options?->options
+            $options?->options,
+            $typeName === 'array' ? self::itemType($each ?? []) : null
         );
     }
 
@@ -250,6 +269,22 @@ final class Schema
         }
 
         return [...$presence, ...array_slice($rules, 0, $at), $typeRules[0], ...array_slice($rules, $at)];
+    }
+
+    /**
+     * Get the type of each array item that the given item rules give, if any.
+     *
+     * @param string[] $each Rules of the `ValidateEach` attribute
+     */
+    private static function itemType(array $each): ?string
+    {
+        foreach (SchemaField::namesOf($each) as $name) {
+            if (isset(self::ITEM_TYPES[$name])) {
+                return self::ITEM_TYPES[$name];
+            }
+        }
+
+        return null;
     }
 
     private static function isPresenceRule(string $name): bool

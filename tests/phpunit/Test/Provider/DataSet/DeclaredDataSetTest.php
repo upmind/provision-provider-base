@@ -524,6 +524,49 @@ class DeclaredDataSetTest extends TestCase
         $this->assertSame(['port'], $this->errorsOf(new Inferred($valid + ['port' => 2083.5])));
     }
 
+    public function testItemRuleGivesTheTypeOfEachArrayItem(): void
+    {
+        $data = new Inferred([
+            'username' => 'bob',
+            'port' => 2083,
+            'sandbox' => false,
+            'terms' => true,
+            'tags' => ['1', 'a'],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+            'ports' => ['80', 443, '443'],
+            'amounts' => ['1.50', '2'],
+            'flags' => ['1', 0, '', null],
+        ]);
+
+        $this->assertSame([], $this->errorsOf($data));
+        $this->assertSame([80, 443, 443], $data->ports);
+        $this->assertSame(['1.50', '2'], $data->amounts);
+        $this->assertSame([true, false, null, null], $data->flags);
+        $this->assertSame(['1', 'a'], $data->tags);
+        $this->assertSame([80, 443, 443], $data->toArray()['ports']);
+        $this->assertSame(['80', 443, '443'], $data->raw()['ports']);
+    }
+
+    public function testItemsOfAnArrayAreValidatedAsSent(): void
+    {
+        $data = new Inferred([
+            'username' => 'bob',
+            'port' => 2083,
+            'sandbox' => false,
+            'terms' => true,
+            'tags' => [],
+            'customer_id' => 5,
+            'primary_ns' => ['host' => 'ns1.example.com'],
+            'plan' => '4wd',
+            'ports' => ['80', 'http', 0],
+            'amounts' => [5],
+        ]);
+
+        $this->assertSame(['amounts.0', 'ports.1', 'ports.2'], $this->errorsOf($data));
+    }
+
     public function testOptionsGiveTheInRule(): void
     {
         $rules = Inferred::rules()->raw();
