@@ -198,6 +198,24 @@ class DataSetMetadataTest extends TestCase
         $this->assertTrue($register->getField('username')->isIdentifier());
     }
 
+    public function testOptionsAndRulesSurviveSerialization(): void
+    {
+        $register = $this->register(Inferred::class);
+        $register->enumerateData();
+        $rules = $register->getRules()->expand();
+
+        /** @var DataSetRegister $register */
+        $register = unserialize(serialize($register));
+
+        $this->assertSame(
+            [['value' => 'monthly', 'label' => 'Monthly'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
+            $register->getField('plan')->getOptions()
+        );
+        $this->assertNull($register->getField('username')->getOptions());
+        $this->assertSame($rules, $register->getRules()->expand());
+        $this->assertSame(['required', 'string', 'in:monthly,4wd'], $register->getRules()->expand()['plan']);
+    }
+
     /**
      * @param class-string<DataSet> $class
      */
