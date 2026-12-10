@@ -14,6 +14,7 @@ use Upmind\ProvisionBase\Provider\DataSet\Rules;
 use Upmind\ProvisionBase\Registry\Data\DataSetRegister;
 use Upmind\ProvisionBase\Registry\Data\FunctionRegister;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
+use Upmind\ProvisionBase\TestStub\Declared\BadTypes;
 use Upmind\ProvisionBase\TestStub\Declared\Inferred;
 use Upmind\ProvisionBase\TestStub\Declared\Mismatched;
 use Upmind\ProvisionBase\TestStub\Declared\NameServer;
@@ -181,6 +182,14 @@ class DataSetMetadataTest extends TestCase
         $this->expectExceptionMessage('::$port is not nullable but its rules do not require a value');
 
         $this->register(Mismatched::class)->enumerateData();
+    }
+
+    public function testEnumerationRejectsADataSetThatContainsItself(): void
+    {
+        $this->expectException(RegistryError::class);
+        $this->expectExceptionMessage('::$parent nests its own class. A data set cannot contain itself.');
+
+        $this->register(BadTypes::class)->enumerateData();
     }
 
     public function testMetadataSurvivesSerialization(): void

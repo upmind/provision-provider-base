@@ -628,10 +628,9 @@ class DeclaredDataSetTest extends TestCase
                     . '. Use string, bool, int, float, array, mixed or a data set class.',
                 BadTypes::class . '::$items has the type iterable'
                     . '. Use string, bool, int, float, array, mixed or a data set class.',
-                BadTypes::class . '::$parent has the type self'
-                    . '. Use string, bool, int, float, array, mixed or a data set class.',
                 BadTypes::class . '::$port has the type ' . Protocol::class . '|int|null'
                     . '. A union type can hold string, bool, int, float, array and null.',
+                BadTypes::class . '::$parent nests its own class. A data set cannot contain itself.',
             ],
             TypeCheck::problems(BadTypes::class)
         );

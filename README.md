@@ -681,6 +681,8 @@ The registry reports an error for a data set that breaks these rules:
 - The type of a property is `string`, `bool`, `int`, `float`, `array`, `mixed`
   or a data set class, or a union of `string`, `bool`, `int`, `float`, `array`
   and `null`. A data set cannot hold any other type, e.g., an enum.
+- A data set does not contain its own class, directly or through a nested
+  data set.
 - A property that is not nullable has rules that reject a null and an absent
   value: `required`, or `present` on a `string` or `array` property. A
   conditional rule such as `required_if` needs a nullable type.

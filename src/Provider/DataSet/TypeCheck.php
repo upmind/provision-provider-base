@@ -39,31 +39,46 @@ final class TypeCheck
     {
         $checked = [];
 
-        return self::check($class, $checked);
+        return self::check($class, $checked, []);
     }
 
     /**
      * @param class-string<DataSet> $class
      * @param array<class-string, true> $checked Classes that the check has seen
+     * @param list<class-string> $containers Data sets that contain the given class
      *
      * @return string[]
      */
-    private static function check(string $class, array &$checked): array
+    private static function check(string $class, array &$checked, array $containers): array
     {
         if (isset($checked[$class])) {
             return [];
         }
 
         $checked[$class] = true;
+        $containers[] = $class;
         $problems = self::declarationProblems($class);
 
         foreach (Schema::of($class)->fields as $field) {
             $rules = $field->ruleNames();
 
             foreach (array_merge($field->rules, $field->each ?? []) as $rule) {
-                if (is_subclass_of($rule, DataSet::class)) {
-                    $problems = array_merge($problems, self::check($rule, $checked));
+                if (!is_subclass_of($rule, DataSet::class)) {
+                    continue;
                 }
+
+                if (in_array($rule, $containers, true)) {
+                    $problems[] = sprintf(
+                        '%s::$%s nests %s. A data set cannot contain itself.',
+                        $class,
+                        $field->name,
+                        $rule === $class ? 'its own class' : $rule . ', which contains this data set'
+                    );
+
+                    continue;
+                }
+
+                $problems = array_merge($problems, self::check($rule, $checked, $containers));
             }
 
             if (!$field->nullable && !self::requiresValue($field)) {
@@ -160,7 +175,7 @@ final class TypeCheck
         }
 
         if ($type instanceof ReflectionNamedType) {
-            $name = $type->getName();
+            $name = Schema::typeName($property, $type);
 
             if ($name === 'mixed' || in_array($name, self::TYPES, true) || is_subclass_of($name, DataSet::class)) {
                 return null;

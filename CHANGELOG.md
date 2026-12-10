@@ -86,6 +86,7 @@ All notable changes to the package will be documented in this file.
   - It also reports a property with an attribute that is not public, a `private(set)` property, a
     default value and an attribute on a class with a `rules()` method
   - It also reports a type that a data set cannot hold, e.g., an enum or a class that is not a data set
+  - It also reports a data set that contains its own class
   - The registry throws `RegistryError` for such a data set
 - Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
   - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getLabel()` and `getDescription()`

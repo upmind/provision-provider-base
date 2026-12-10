@@ -129,7 +129,7 @@ final class Schema
     {
         $type = $property->getType();
         $typeName = $type instanceof ReflectionNamedType && $type->getName() !== 'mixed'
-            ? $type->getName()
+            ? self::typeName($property, $type)
             : null;
 
         $rules = [];
@@ -175,6 +175,26 @@ final class Schema
             $metadata,
             $options?->options
         );
+    }
+
+    /**
+     * Get the name of the given type of the given property, with the class
+     * name for `self` and `parent`. PHP 8.4 does not give the class name.
+     */
+    public static function typeName(ReflectionProperty $property, ReflectionNamedType $type): string
+    {
+        $name = $type->getName();
+        $class = $property->getDeclaringClass();
+
+        if ($name === 'self') {
+            return $class->getName();
+        }
+
+        if ($name === 'parent' && $class->getParentClass() !== false) {
+            return $class->getParentClass()->getName();
+        }
+
+        return $name;
     }
 
     /**

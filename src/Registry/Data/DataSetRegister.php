@@ -108,19 +108,18 @@ class DataSetRegister implements RegisterInterface
      */
     public function enumerateData(): void
     {
+        // The check comes first: the rules of a data set that contains itself do not expand.
+        if (!$this->typeChecked) {
+            if ($problems = TypeCheck::problems($this->class)) {
+                throw RegistryError::forDataSetTypeProblems($problems);
+            }
+
+            $this->typeChecked = true;
+        }
+
         $this->getRules()->expand();
         $this->getFields();
         $this->getMetadata();
-
-        if ($this->typeChecked) {
-            return;
-        }
-
-        if ($problems = TypeCheck::problems($this->class)) {
-            throw RegistryError::forDataSetTypeProblems($problems);
-        }
-
-        $this->typeChecked = true;
     }
 
     /**
