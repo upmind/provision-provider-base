@@ -15,8 +15,17 @@ use Upmind\ProvisionBase\Registry\Data\DataSetRegister;
 use Upmind\ProvisionBase\Registry\Data\FunctionRegister;
 use Upmind\ProvisionBase\Registry\Registry;
 
+$arguments = $_SERVER['argv'] ?? null;
+$autoload = is_array($arguments) ? ($arguments[1] ?? null) : null;
+$file = is_array($arguments) ? ($arguments[2] ?? null) : null;
+
+if (!is_string($autoload) || !is_string($file)) {
+    fwrite(STDERR, 'Give the autoload file and the registry file.');
+    exit(1);
+}
+
 /** @var ClassLoader $loader */
-$loader = require $argv[1];
+$loader = require $autoload;
 $loader->unregister();
 
 $loaded = [];
@@ -72,7 +81,7 @@ $readFunction = static function (FunctionRegister $function) use (&$calls, $read
 $result = ['categories' => []];
 
 try {
-    $registry = unserialize((string) file_get_contents($argv[2]));
+    $registry = unserialize((string) file_get_contents($file));
 
     if (!$registry instanceof Registry) {
         throw new RuntimeException('The file does not hold a registry');
