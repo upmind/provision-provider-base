@@ -79,6 +79,14 @@ class DataSetRegister implements RegisterInterface
     protected $metadata = null;
 
     /**
+     * True after the type check passes. A register from the cache keeps it,
+     * so that it does not read the class again.
+     *
+     * @var bool
+     */
+    protected $typeChecked = false;
+
+    /**
      * @param string $type One of: `self::TYPE_PARAMETER`, `self::TYPE_RETURN`
      * @param string|null $class DataSet class, if any
      * @param FunctionRegister $function Parent function
@@ -94,7 +102,9 @@ class DataSetRegister implements RegisterInterface
     }
 
     /**
-     * Enumerate data set rules.
+     * Read the rules, fields and metadata of the class, and check its types.
+     * The register stores the results, so a register from the cache does not
+     * read the class.
      */
     public function enumerateData(): void
     {
@@ -102,9 +112,15 @@ class DataSetRegister implements RegisterInterface
         $this->getFields();
         $this->getMetadata();
 
+        if ($this->typeChecked) {
+            return;
+        }
+
         if ($problems = TypeCheck::problems($this->class)) {
             throw RegistryError::forDataSetTypeProblems($problems);
         }
+
+        $this->typeChecked = true;
     }
 
     /**
