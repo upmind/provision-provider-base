@@ -59,4 +59,18 @@ interface ProviderRegisterInterface extends RegisterInterface
      * @param string|FunctionRegister $function Function name or register instance
      */
     public function hasFunction($function): bool;
+
+    /**
+     * Return the functions that this provider does not support.
+     *
+     * @return array<string, string|null> Reason, or null, for each function name
+     */
+    public function getUnsupportedFunctions(): array;
+
+    /**
+     * Determine whether this provider has and supports the given function.
+     *
+     * @param string|FunctionRegister $function Function name or register instance
+     */
+    public function supportsFunction($function): bool;
 }

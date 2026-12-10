@@ -10,6 +10,7 @@ use Upmind\ProvisionBase\Provider\Contract\ProviderInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
 use Upmind\ProvisionBase\Registry\Data\Contract\ProviderRegisterInterface;
+use Upmind\ProvisionBase\Registry\Metadata\Unsupported;
 
 /**
  * Register for a provision provider.
@@ -27,6 +28,13 @@ class ProviderRegister extends ClassRegister implements ProviderRegisterInterfac
      * @var FunctionRegister|null
      */
     protected $constructor;
+
+    /**
+     * Reason, or null, for each function that the provider does not support.
+     *
+     * @var array<string, string|null>|null
+     */
+    protected $unsupported;
 
     /**
      * @param string $identifier Unique identifier
@@ -82,6 +90,7 @@ class ProviderRegister extends ClassRegister implements ProviderRegisterInterfac
         $this->getAbout()->validateIfNotYetValidated();
 
         $this->getConstructor()->enumerateData();
+        $this->getUnsupportedFunctions();
     }
 
     /**
@@ -120,6 +129,37 @@ class ProviderRegister extends ClassRegister implements ProviderRegisterInterfac
     public function getFunction($function): ?FunctionRegister
     {
         return $this->getCategory()->getFunction($function);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getUnsupportedFunctions(): array
+    {
+        if (!isset($this->unsupported)) {
+            $this->unsupported = [];
+
+            foreach ($this->getFunctions() as $function) {
+                $method = $this->getReflection()->getMethod($function->getName());
+
+                foreach ($method->getAttributes(Unsupported::class) as $attribute) {
+                    $this->unsupported[$function->getName()] = $attribute->newInstance()->reason;
+                }
+            }
+        }
+
+        return $this->unsupported;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function supportsFunction($function): bool
+    {
+        $register = $this->getFunction($function);
+
+        return $register !== null
+            && !array_key_exists($register->getName(), $this->getUnsupportedFunctions());
     }
 
     /**
