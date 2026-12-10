@@ -346,7 +346,7 @@ class ProviderJob
             $e->setErrorPrefix('provider_output');
             $result = ResultFactory::error($e->getMessage(), code: ErrorCode::InvalidProviderOutput);
         } elseif ($e instanceof CriticalProvisionProviderError) {
-            $result = ResultFactory::error($e->getMessage(), code: ErrorCode::InternalError);
+            $result = ResultFactory::error($e->getMessage(), code: ErrorCode::ProviderInternalError);
         } else {
             throw $e; // at this point, any other type of exception is our bad!
         }

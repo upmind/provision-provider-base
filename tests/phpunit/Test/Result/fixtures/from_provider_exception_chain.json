@@ -3,7 +3,7 @@
     "message": "Critical provider error encountered",
     "data": null,
     "error": {
-        "code": "internal_error",
+        "code": "provider_internal_error",
         "data": null
     },
     "debug": {

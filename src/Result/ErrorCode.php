@@ -57,12 +57,18 @@ enum ErrorCode: string
     case InvalidProviderOutput = 'invalid_provider_output';
 
     /**
-     * An unexpected error occurred in the provider or the provision system.
+     * An unhandled exception or error occurred in provider code.
+     */
+    case ProviderInternalError = 'provider_internal_error';
+
+    /**
+     * An unexpected error occurred in the provision library or application, not
+     * in provider code.
      */
     case InternalError = 'internal_error';
 
     /**
-     * Any other provider error. This is the default code.
+     * Any other error which provider code handled. This is the default code.
      */
     case ProviderError = 'provider_error';
 }

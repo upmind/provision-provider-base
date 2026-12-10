@@ -50,12 +50,12 @@ class ProvisionFunctionError extends ProviderJobError
     }
 
     /**
-     * Create an internal_error for an unexpected exception in a provider.
+     * Create a provider_internal_error for an unhandled exception in provider code.
      */
     public static function internal(Throwable $previous): self
     {
         $error = new self('Internal provision provider error', (int)$previous->getCode(), $previous);
-        $error->errorCode = ErrorCode::InternalError;
+        $error->errorCode = ErrorCode::ProviderInternalError;
 
         return $error;
     }

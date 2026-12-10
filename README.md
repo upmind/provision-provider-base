@@ -607,9 +607,10 @@ a `provider_error`, by the first match in its chain:
 | HTTP 429 | `rate_limited` |
 | HTTP 502, 503 or 504 | `provider_unavailable` |
 | HTTP 401 | `authentication_failed` |
-| Other exception | `internal_error` |
+| Other exception or PHP error | `provider_internal_error` |
 
-A `provider_error` keeps its message, data and debug. An HTTP error is a Guzzle
+A `provider_error` keeps its message, data and debug. `internal_error` is for
+errors in the provision library or application, not in provider code. An HTTP error is a Guzzle
 response exception or a `SoapFault` with fault code `HTTP`. For other clients,
 or for an error in a successful response, throw the error:
 

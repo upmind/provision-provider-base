@@ -190,7 +190,7 @@ final class ResultFactory
             self::error(
                 'Critical provider error encountered',
                 errorId: $errorId,
-                code: ErrorCode::InternalError
+                code: ErrorCode::ProviderInternalError
             ),
             $e
         );

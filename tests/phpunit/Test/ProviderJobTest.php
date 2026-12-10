@@ -181,11 +181,11 @@ class ProviderJobTest extends TestCase
         $this->assertSame($class::MESSAGE, $result->getMessage());
     }
 
-    public function testExecuteRendersOtherHttpErrorAsInternalError(): void
+    public function testExecuteRendersOtherHttpErrorAsProviderInternalError(): void
     {
         $result = $this->executeThrowing(self::responseException(404));
 
-        $this->assertSame('internal_error', $result->getErrorCode());
+        $this->assertSame('provider_internal_error', $result->getErrorCode());
         $this->assertArrayNotHasKey('http_error', $result->getDebug());
     }
 
@@ -227,12 +227,20 @@ class ProviderJobTest extends TestCase
         );
     }
 
-    public function testExecuteRendersOtherExceptionAsInternalError(): void
+    public function testExecuteRendersPhpErrorAsProviderInternalError(): void
+    {
+        $result = $this->executeThrowing(new \Error('Call to undefined method'));
+
+        $this->assertSame('Critical provision provider error', $result->getMessage());
+        $this->assertSame('provider_internal_error', $result->getErrorCode());
+    }
+
+    public function testExecuteRendersOtherExceptionAsProviderInternalError(): void
     {
         $result = $this->executeThrowing(new RuntimeException('Something failed at https://example.com?key=abc'));
 
         $this->assertSame('Internal provision provider error', $result->getMessage());
-        $this->assertSame('internal_error', $result->getErrorCode());
+        $this->assertSame('provider_internal_error', $result->getErrorCode());
         $this->assertArrayNotHasKey('connection_error', $result->getDebug());
         $this->assertSame(
             'Something failed at https://example.com?key=abc',

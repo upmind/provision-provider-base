@@ -319,10 +319,17 @@ class ResultFactoryTest extends TestCase
         $this->assertSame($result->getError(), $copy->getError());
     }
 
-    public function testExceptionResultsAreInternalErrors(): void
+    public function testFromExceptionIsInternalError(): void
     {
         $this->assertSame('internal_error', ResultFactory::fromException(new Exception())->getErrorCode());
-        $this->assertSame('internal_error', ResultFactory::fromProviderException(new Exception())->getErrorCode());
+    }
+
+    public function testFromProviderExceptionIsProviderInternalError(): void
+    {
+        $this->assertSame(
+            'provider_internal_error',
+            ResultFactory::fromProviderException(new Exception())->getErrorCode()
+        );
     }
 
     public function testWithErrorIdRemovesBlankId(): void

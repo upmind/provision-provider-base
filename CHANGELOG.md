@@ -116,7 +116,7 @@ All notable changes to the package will be documented in this file.
 - Add the result `error` key: a system error code, the fields of the code and error data
   - Add the `ErrorCode` enum with the codes `rate_limited`, `connection_error`,
     `provider_unavailable`, `authentication_failed`, `invalid_parameters`,
-    `invalid_provider_output`, `internal_error` and `provider_error`
+    `invalid_provider_output`, `provider_internal_error`, `internal_error` and `provider_error`
   - An error result has no `data`. The data of an error result is now the error data
   - Add `Result::getError()` and `Result::getErrorCode()`; the `Result` constructor throws
     when the data or error do not match the status
