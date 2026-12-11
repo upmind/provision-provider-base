@@ -35,6 +35,11 @@ class Registry
     protected static ?LoggerInterface $logger = null;
 
     /**
+     * Check of each class in a child process, for the skip mode.
+     */
+    protected static ?ClassLoadCheck $classLoadCheck = null;
+
+    /**
      * Categories and providers that the registry did not register.
      *
      * @var list<FailedBind>
@@ -127,6 +132,20 @@ class Registry
     }
 
     /**
+     * Get the check that loads each class of a bind in a child process. The
+     * registry uses it only when a bind error skips the class.
+     */
+    public static function getClassLoadCheck(): ClassLoadCheck
+    {
+        return self::$classLoadCheck ??= new ClassLoadCheck();
+    }
+
+    public static function setClassLoadCheck(?ClassLoadCheck $check): void
+    {
+        self::$classLoadCheck = $check;
+    }
+
+    /**
      * Get the categories and providers that the registry skipped because of
      * a bind error.
      *
@@ -163,7 +182,11 @@ class Registry
             return null;
         }
 
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
+
         try {
+            $check?->watch();
+
             if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
                 throw new InvalidArgumentException(
                     sprintf('Provision category %s already registered in the application', $identifier)
@@ -175,6 +198,8 @@ class Registry
             $category->enumerateData();
         } catch (Throwable $e) {
             return $this->failBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, $e);
+        } finally {
+            $check?->unwatch();
         }
 
         $this->dataEnumerated = false;
@@ -207,7 +232,11 @@ class Registry
             ? $category->getIdentifier()
             : (string) $category;
 
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
+
         try {
+            $check?->watch();
+
             if (!$this->hasCategory($category)) {
                 throw new InvalidArgumentException(sprintf(
                     $this->skippedCategory($categoryName)
@@ -242,6 +271,8 @@ class Registry
             }
         } catch (Throwable $e) {
             return $this->failBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, $e);
+        } finally {
+            $check?->unwatch();
         }
 
         $this->dataEnumerated = false;

@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Upmind\ProvisionBase\Test\Registry;
+
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\Validation\Factory;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Upmind\ProvisionBase\Exception\RegistryError;
+use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Registry\ClassLoadCheck;
+use Upmind\ProvisionBase\Registry\Registry;
+use Upmind\ProvisionBase\TestStub\Declared\Account;
+use Upmind\ProvisionBase\TestStub\Declared\DeclaredCategory;
+use Upmind\ProvisionBase\TestStub\Declared\DeclaredProvider;
+use Upmind\ProvisionBase\TestStub\Fatal\BadDataSet;
+use Upmind\ProvisionBase\TestStub\Fatal\BadDataSetProvider;
+use Upmind\ProvisionBase\TestStub\Fatal\BadSignatureProvider;
+use Upmind\ProvisionBase\TestStub\Fatal\MissingMethodProvider;
+
+/**
+ * The classes of `TestStub\Fatal` end the PHP process that loads them. Do
+ * not load them in a test.
+ */
+class ClassLoadCheckTest extends TestCase
+{
+    private Registry $registry;
+
+    private ClassLoadCheck $check;
+
+    /**
+     * @var AbstractLogger&object{records: list<array{string, string}>}
+     */
+    private AbstractLogger $logger;
+
+    protected function setUp(): void
+    {
+        DataSet::setValidatorFactory(new Factory(new Translator(new ArrayLoader(), 'en')));
+
+        $this->registry = new Registry();
+        $this->check = new ClassLoadCheck();
+        $this->logger = new class extends AbstractLogger {
+            /**
+             * @var list<array{string, string}>
+             */
+            public array $records = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = [(string) $level, (string) $message];
+            }
+        };
+
+        Registry::setClassLoadCheck($this->check);
+        Registry::setLogger($this->logger);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->check->unwatch();
+
+        Registry::setClassLoadCheck(null);
+        Registry::setLogger(null);
+        DataSet::setValidatorFactory(null);
+        $this->setMode(null);
+    }
+
+    public function testCheckThrowsForAClassWithoutAnAbstractMethod(): void
+    {
+        try {
+            $this->check->check(MissingMethodProvider::class);
+            $this->fail('The check must throw');
+        } catch (RegistryError $e) {
+            $this->assertStringStartsWith(
+                'PHP cannot load ' . MissingMethodProvider::class . ': Class ' . MissingMethodProvider::class
+                    . ' contains 1 abstract method',
+                $e->getMessage()
+            );
+            $this->assertStringContainsString(DeclaredCategory::class . '::getInfo', $e->getMessage());
+        }
+
+        $this->assertFalse(class_exists(MissingMethodProvider::class, false));
+    }
+
+    public function testCheckThrowsForAClassWithAnIncompatibleSignature(): void
+    {
+        $this->expectException(RegistryError::class);
+        $this->expectExceptionMessage(
+            'PHP cannot load ' . BadSignatureProvider::class . ': Declaration of ' . BadSignatureProvider::class
+                . '::create('
+        );
+
+        $this->check->check(BadSignatureProvider::class);
+    }
+
+    public function testCheckOfAClassFindsABrokenDataSetOfItsSignatures(): void
+    {
+        // The provider class loads. The data set of its constructor does not.
+        $this->check->check(BadDataSetProvider::class);
+
+        $this->assertSame(1, $this->check->getRuns());
+
+        try {
+            $this->check->check(BadDataSet::class);
+            $this->fail('The check must throw');
+        } catch (RegistryError $e) {
+            $this->assertStringContainsString('Type of ' . BadDataSet::class . '::$username must be string', $e->getMessage());
+        }
+
+        // The first child process gave the result.
+        $this->assertSame(1, $this->check->getRuns());
+    }
+
+    public function testCheckRunsOneTimeForAClass(): void
+    {
+        foreach ([1, 2] as $ignored) {
+            try {
+                $this->check->check(MissingMethodProvider::class);
+                $this->fail('The check must throw');
+            } catch (RegistryError) {
+                // Expected.
+            }
+        }
+
+        $this->check->check(DeclaredProvider::class);
+        $this->check->check('\\' . strtoupper(DeclaredProvider::class));
+        // The child process of the provider loads its category and data sets.
+        $this->check->check(DeclaredCategory::class);
+        $this->check->check(Account::class);
+
+        $this->assertSame(2, $this->check->getRuns());
+    }
+
+    public function testCheckStartsNoProcessForARuleNameOrALibraryClass(): void
+    {
+        $this->check->check('required');
+        $this->check->check('No\\Such\\Provider');
+        $this->check->check(Registry::class);
+
+        $this->assertSame(0, $this->check->getRuns());
+    }
+
+    public function testSkipModeSkipsAClassThatPhpCannotLoad(): void
+    {
+        $this->setMode('skip');
+
+        $this->assertNotNull($this->registry->registerCategory('declared', DeclaredCategory::class));
+        $this->assertNull($this->registry->registerProvider('declared', 'missing', MissingMethodProvider::class));
+        $this->assertNull($this->registry->registerProvider('declared', 'signature', BadSignatureProvider::class));
+        $this->assertNull($this->registry->registerProvider('declared', 'data-set', BadDataSetProvider::class));
+        $this->assertNotNull($this->registry->registerProvider('declared', 'good', DeclaredProvider::class));
+
+        $skipped = $this->registry->getSkippedBinds();
+
+        $this->assertCount(3, $skipped);
+        $this->assertSame('provider declared/missing', $skipped[0]->name());
+        $this->assertCount(1, $skipped[0]->problems);
+        $this->assertStringStartsWith('PHP cannot load ' . MissingMethodProvider::class, $skipped[0]->problems[0]);
+        $this->assertStringStartsWith('PHP cannot load ' . BadSignatureProvider::class, $skipped[1]->problems[0]);
+        $this->assertStringContainsString('PHP cannot load ' . BadDataSet::class, implode("\n", $skipped[2]->problems));
+
+        $this->assertSame(['good'], array_keys($this->providers()));
+        $this->assertSame(
+            ['error', 'Provision provider declared/missing: ' . $skipped[0]->problems[0]],
+            $this->logger->records[0]
+        );
+    }
+
+    public function testCheckDoesNotStayActiveAfterABind(): void
+    {
+        $this->setMode('skip');
+
+        $this->registry->registerCategory('declared', DeclaredCategory::class);
+        $this->registry->registerProvider('declared', 'missing', MissingMethodProvider::class);
+
+        $runs = $this->check->getRuns();
+
+        $this->assertFalse(class_exists('Upmind\\ProvisionBase\\TestStub\\Fatal\\NoSuchClass'));
+        $this->assertSame($runs, $this->check->getRuns());
+    }
+
+    public function testDefaultModeStartsNoProcess(): void
+    {
+        $this->registry->registerCategory('declared', DeclaredCategory::class);
+        $this->registry->registerProvider('declared', 'good', DeclaredProvider::class);
+
+        $this->assertSame(0, $this->check->getRuns());
+    }
+
+    public function testCheckThatCannotRunLogsOneWarningAndPasses(): void
+    {
+        $check = new class extends ClassLoadCheck {
+            protected function command(string $class, string $marker): ?array
+            {
+                return $this->setUnavailable('The function proc_open is not available');
+            }
+        };
+
+        $check->check(MissingMethodProvider::class);
+        $check->check(BadSignatureProvider::class);
+
+        $this->assertSame('The function proc_open is not available', $check->getUnavailableReason());
+        $this->assertSame(0, $check->getRuns());
+        $this->assertSame(
+            [['warning', 'Provision registry cannot check classes in a child process: The function proc_open is not available']],
+            $this->logger->records
+        );
+    }
+
+    /**
+     * @return array<string, string> Class of each provider of the category, by identifier
+     */
+    private function providers(): array
+    {
+        $providers = [];
+
+        foreach ($this->registry->getCategory('declared')?->getProviders() ?? [] as $provider) {
+            $providers[$provider->getIdentifier()] = $provider->getClass();
+        }
+
+        return $providers;
+    }
+
+    private function setMode(?string $mode): void
+    {
+        if ($mode === null) {
+            unset($_SERVER[Registry::BIND_ERRORS_VARIABLE]);
+        } else {
+            $_SERVER[Registry::BIND_ERRORS_VARIABLE] = $mode;
+        }
+    }
+}

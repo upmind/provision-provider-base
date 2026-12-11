@@ -363,6 +363,25 @@ One broken category or provider then does not stop the application.
 
 `Registry::getSkippedBinds()` returns the skipped classes.
 
+PHP ends the process when it loads some broken classes, for example a provider
+that does not declare an abstract method of its category. PHP code cannot
+catch this error. With `PROVISION_BIND_ERRORS=skip`, the registry thus loads
+each class of a bind in a child PHP process first. A class that ends the child
+process is a bind error, and the message of PHP is its problem:
+
+```
+Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo)
+  - PHP cannot load Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo: Class Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\HelloWorld\HelloWorldCategory::greeting)
+```
+
+- The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
+  registry does the binds. A cached registry does none. Each child process
+  makes the start slower.
+- The check needs the function `proc_open` and a PHP command line binary. If
+  one is not available, the registry logs a warning and PHP ends the process
+  as before.
+- The check covers the classes that Composer loads.
+
 #### Using the Provision Registry
 
 The provision [Registry](./src/Registry/Registry.php) uses reflection to inspect

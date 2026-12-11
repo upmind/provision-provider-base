@@ -122,6 +122,10 @@ All notable changes to the package will be documented in this file.
   error and does not register the class
   - Add `Registry::getSkippedBinds()`. The `upmind:provision:summary` command lists the skipped classes
     with their problems, and fails if there is one
+  - In this mode the registry loads each class of a bind in a child PHP process first. A class that PHP
+    cannot load, for example one without an abstract method of its category, is a bind error and no
+    longer ends the process. Add `ClassLoadCheck` and `Registry::getClassLoadCheck()`
+  - Add the dependency `symfony/process`
 - Update `upmind:provision:cache` to build the registry before it replaces the cache. A bind error
   no longer clears the cache
 

@@ -3,4 +3,7 @@ parameters:
     paths:
         - src
         - tests
+    excludePaths:
+        # PHP cannot load these classes. The class load check tests use them.
+        - tests/phpunit/TestStub/Fatal
     ignoreErrors:
