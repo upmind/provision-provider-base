@@ -56,6 +56,52 @@ class ClassLoadCheck
 
     protected ?Closure $autoloader = null;
 
+    protected bool $savesAtShutdown = false;
+
+    /**
+     * @param ClassLoadCache|null $cache File cache of the classes that passed, if any
+     */
+    public function __construct(protected ?ClassLoadCache $cache = null)
+    {
+        $this->setCache($cache);
+    }
+
+    public function getCache(): ?ClassLoadCache
+    {
+        return $this->cache;
+    }
+
+    /**
+     * Set the file cache of the classes that passed. The check writes it
+     * when the process ends.
+     */
+    public function setCache(?ClassLoadCache $cache): void
+    {
+        $this->saveCache();
+        $this->cache = $cache;
+
+        if ($cache !== null && !$this->savesAtShutdown) {
+            $this->savesAtShutdown = true;
+
+            register_shutdown_function(function (): void {
+                $this->saveCache();
+            });
+        }
+    }
+
+    /**
+     * Write the file cache, if there is one and it changed.
+     */
+    public function saveCache(): void
+    {
+        if ($this->cache !== null && !$this->cache->save()) {
+            Registry::getLogger()?->warning(sprintf(
+                'Provision registry cannot write the class check cache file %s',
+                $this->cache->getPath()
+            ));
+        }
+    }
+
     /**
      * Check each class that PHP loads from now on.
      */
@@ -101,6 +147,14 @@ class ClassLoadCheck
                 return;
             }
 
+            $cached = $this->cache?->get($key);
+
+            if ($cached !== null) {
+                $this->passed += array_fill_keys($cached, true);
+
+                return;
+            }
+
             $this->checking = true;
 
             try {
@@ -112,12 +166,14 @@ class ClassLoadCheck
             // Check a class one time only, with or without a result.
             $this->passed[$key] = true;
 
-            foreach ($result['passed'] ?? [] as $name) {
-                $this->passed[strtolower($name)] = true;
-            }
+            $loaded = array_map('strtolower', $result['passed'] ?? []);
+            $this->passed += array_fill_keys($loaded, true);
 
             if (isset($result['failed'], $result['error'])) {
                 $this->failed[strtolower($result['failed'])] = $result['error'];
+            } elseif ($result !== null && in_array($key, $loaded, true)) {
+                // The cache keeps only a child process that ran to its end.
+                $this->cache?->put($loaded, $result['files']);
             }
         }
 
@@ -165,7 +221,7 @@ class ClassLoadCheck
     /**
      * Load the given class in a child process.
      *
-     * @return array{passed: list<string>, failed: string|null, error: string|null, php: string}|null Null with no result
+     * @return array{passed: list<string>, failed: string|null, error: string|null, php: string, files: array<string, array{int, int}>}|null Null with no result
      */
     protected function run(string $class): ?array
     {
@@ -194,7 +250,7 @@ class ClassLoadCheck
         $position = strrpos($output, $marker);
         $result = $position === false ? null : json_decode(substr($output, $position + strlen($marker)), true);
 
-        if (!is_array($result) || !is_array($result['passed'] ?? null)) {
+        if (!is_array($result) || !is_array($result['passed'] ?? null) || !is_array($result['files'] ?? null)) {
             return null;
         }
 

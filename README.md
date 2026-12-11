@@ -375,8 +375,15 @@ Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFo
 ```
 
 - The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
-  registry does the binds. A cached registry does none. Each child process
-  makes the start slower.
+  registry does the binds. A cached registry does none.
+- The registry keeps the classes that passed in the file
+  `bootstrap/cache/provision-class-check.json`. A later start needs no child
+  process for a class while each file that its child process loaded keeps its
+  modification time and size. The first start, and the start after a change,
+  are slower.
+- The file does not keep a class that failed. Each start checks the class
+  again, so a fix shows at once.
+- `upmind:provision:clear` also deletes the file.
 - The check needs the function `proc_open` and a PHP command line binary of
   the same PHP version. This also applies to a web request: the child process
   is always a command line process. If one is not available, the registry

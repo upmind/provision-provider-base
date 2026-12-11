@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Registry\ClassLoadCache;
 use Upmind\ProvisionBase\Registry\ClassLoadCheck;
 use Upmind\ProvisionBase\Registry\Registry;
 use Upmind\ProvisionBase\TestStub\Declared\Account;
@@ -32,6 +33,13 @@ class ClassLoadCheckTest extends TestCase
     private ClassLoadCheck $check;
 
     /**
+     * @var list<ClassLoadCache>
+     */
+    private array $caches = [];
+
+    private string $cacheFile;
+
+    /**
      * @var AbstractLogger&object{records: list<array{string, string}>}
      */
     private AbstractLogger $logger;
@@ -42,6 +50,7 @@ class ClassLoadCheckTest extends TestCase
 
         $this->registry = new Registry();
         $this->check = new ClassLoadCheck();
+        $this->cacheFile = sys_get_temp_dir() . '/provision-class-check-test-' . bin2hex(random_bytes(6)) . '.json';
         $this->logger = new class extends AbstractLogger {
             /**
              * @var list<array{string, string}>
@@ -61,6 +70,10 @@ class ClassLoadCheckTest extends TestCase
     protected function tearDown(): void
     {
         $this->check->unwatch();
+
+        foreach ($this->caches as $cache) {
+            $cache->clear();
+        }
 
         Registry::setClassLoadCheck(null);
         Registry::setLogger(null);
@@ -228,6 +241,146 @@ class ClassLoadCheckTest extends TestCase
             (string) $check->getUnavailableReason()
         );
         $this->assertCount(1, $this->logger->records);
+    }
+
+    public function testCacheFileKeepsTheClassesThatPassed(): void
+    {
+        $first = $this->checkWithCache();
+        $first->check(DeclaredProvider::class);
+        $first->saveCache();
+
+        $this->assertSame(1, $first->getRuns());
+        $this->assertFileExists($this->cacheFile);
+
+        $second = $this->checkWithCache();
+        $second->check(DeclaredProvider::class);
+        $second->check(DeclaredCategory::class);
+        $second->check(Account::class);
+
+        $this->assertSame(0, $second->getRuns());
+    }
+
+    public function testCacheDoesNotUseAGroupWithAChangedFile(): void
+    {
+        $first = $this->checkWithCache();
+        $first->check(DeclaredProvider::class);
+        $first->saveCache();
+
+        // Give the file of the provider class another modification time.
+        $this->editCacheFile(function (array $data): array {
+            foreach ($data['files'] as $index => [$path]) {
+                if (str_ends_with($path, 'DeclaredProvider.php')) {
+                    $data['files'][$index][1]--;
+                }
+            }
+
+            return $data;
+        });
+
+        $second = $this->checkWithCache();
+        $second->check(DeclaredProvider::class);
+        $second->saveCache();
+
+        $this->assertSame(1, $second->getRuns());
+
+        $third = $this->checkWithCache();
+        $third->check(DeclaredProvider::class);
+
+        $this->assertSame(0, $third->getRuns());
+    }
+
+    public function testCacheDoesNotKeepAClassThatFailed(): void
+    {
+        foreach ([1, 2] as $ignored) {
+            $check = $this->checkWithCache();
+
+            try {
+                $check->check(MissingMethodProvider::class);
+                $this->fail('The check must throw');
+            } catch (RegistryError) {
+                // Expected.
+            }
+
+            // The child process of this class ends at the data set of its constructor.
+            $check->check(BadDataSetProvider::class);
+            $check->saveCache();
+
+            $this->assertSame(2, $check->getRuns());
+        }
+    }
+
+    public function testCacheOfAnotherPhpVersionIsEmpty(): void
+    {
+        $first = $this->checkWithCache();
+        $first->check(DeclaredProvider::class);
+        $first->saveCache();
+
+        $this->editCacheFile(fn (array $data): array => ['php' => '0.0.0'] + $data);
+
+        $second = $this->checkWithCache();
+        $second->check(DeclaredProvider::class);
+
+        $this->assertSame(1, $second->getRuns());
+    }
+
+    public function testCacheFileThatIsNotValidIsEmpty(): void
+    {
+        file_put_contents($this->cacheFile, '{"php": ');
+
+        $first = $this->checkWithCache();
+        $first->check(DeclaredProvider::class);
+        $first->saveCache();
+
+        $this->assertSame(1, $first->getRuns());
+
+        $second = $this->checkWithCache();
+        $second->check(DeclaredProvider::class);
+
+        $this->assertSame(0, $second->getRuns());
+    }
+
+    public function testCacheFileThatCannotBeWrittenLogsAWarning(): void
+    {
+        $this->cacheFile = sys_get_temp_dir() . '/no-such-directory-' . bin2hex(random_bytes(6)) . '/check.json';
+
+        $check = $this->checkWithCache();
+        $check->check(DeclaredProvider::class);
+        $check->saveCache();
+
+        $this->assertSame(
+            [['warning', 'Provision registry cannot write the class check cache file ' . $this->cacheFile]],
+            $this->logger->records
+        );
+    }
+
+    public function testClearDeletesTheCacheFile(): void
+    {
+        $check = $this->checkWithCache();
+        $check->check(DeclaredProvider::class);
+        $check->saveCache();
+        $check->getCache()?->clear();
+
+        $this->assertFileDoesNotExist($this->cacheFile);
+
+        $second = $this->checkWithCache();
+        $second->check(DeclaredProvider::class);
+
+        $this->assertSame(1, $second->getRuns());
+    }
+
+    private function checkWithCache(): ClassLoadCheck
+    {
+        return new ClassLoadCheck($this->caches[] = new ClassLoadCache($this->cacheFile));
+    }
+
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $edit
+     */
+    private function editCacheFile(callable $edit): void
+    {
+        $data = json_decode((string) file_get_contents($this->cacheFile), true);
+
+        file_put_contents($this->cacheFile, json_encode($edit($data)));
     }
 
     /**

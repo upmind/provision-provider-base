@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * Child process of `ClassLoadCheck`. Loads the given class, the classes that
  * its methods and properties name, and the data sets below them. Prints the
- * marker and then the result as JSON.
+ * marker and then the result as JSON: the classes it loaded, the class and
+ * the PHP message of a fatal error, the PHP version and each included file.
  *
  * Arguments: the marker, the class, then each Composer autoload file.
  */
@@ -35,6 +36,10 @@ declare(strict_types=1);
             'failed' => $fatal ? $state->current : null,
             'error' => $fatal ? $error['message'] : null,
             'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
+            'files' => array_map(
+                static fn (string $file): array => [(int) @filemtime($file), (int) @filesize($file)],
+                array_combine(get_included_files(), get_included_files())
+            ),
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     });
 
@@ -55,7 +60,10 @@ declare(strict_types=1);
         }
 
         $state->current = null;
-        $state->passed[] = $name;
+
+        if ($exists) {
+            $state->passed[] = $name;
+        }
 
         return $exists;
     };
