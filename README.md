@@ -377,9 +377,10 @@ Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFo
 - The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
   registry does the binds. A cached registry does none. Each child process
   makes the start slower.
-- The check needs the function `proc_open` and a PHP command line binary. If
-  one is not available, the registry logs a warning and PHP ends the process
-  as before.
+- The check needs the function `proc_open` and a PHP command line binary of
+  the same PHP version. This also applies to a web request: the child process
+  is always a command line process. If one is not available, the registry
+  logs a warning and PHP ends the process as before.
 - The check covers the classes that Composer loads.
 
 #### Using the Provision Registry

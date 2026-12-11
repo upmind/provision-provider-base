@@ -34,6 +34,7 @@ declare(strict_types=1);
             'passed' => array_values(array_merge($state->passed, array_diff($declared(), $state->known))),
             'failed' => $fatal ? $state->current : null,
             'error' => $fatal ? $error['message'] : null,
+            'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     });
 

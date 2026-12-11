@@ -165,7 +165,7 @@ class ClassLoadCheck
     /**
      * Load the given class in a child process.
      *
-     * @return array{passed: list<string>, failed: string|null, error: string|null}|null Null with no result
+     * @return array{passed: list<string>, failed: string|null, error: string|null, php: string}|null Null with no result
      */
     protected function run(string $class): ?array
     {
@@ -194,7 +194,29 @@ class ClassLoadCheck
         $position = strrpos($output, $marker);
         $result = $position === false ? null : json_decode(substr($output, $position + strlen($marker)), true);
 
-        return is_array($result) && is_array($result['passed'] ?? null) ? $result : null;
+        if (!is_array($result) || !is_array($result['passed'] ?? null)) {
+            return null;
+        }
+
+        // Another PHP version can give another result for the same class.
+        if (($result['php'] ?? null) !== $this->version()) {
+            return $this->setUnavailable(sprintf(
+                'The PHP command line binary %s has the version %s, not %s',
+                $command[0],
+                is_string($result['php'] ?? null) ? $result['php'] : 'unknown',
+                $this->version()
+            ));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Get the major and minor PHP version of this process.
+     */
+    protected function version(): string
+    {
+        return PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
     }
 
     /**

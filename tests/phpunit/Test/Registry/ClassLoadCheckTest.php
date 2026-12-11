@@ -210,6 +210,26 @@ class ClassLoadCheckTest extends TestCase
         );
     }
 
+    public function testCheckDoesNotUseAChildProcessOfAnotherPhpVersion(): void
+    {
+        $check = new class extends ClassLoadCheck {
+            protected function version(): string
+            {
+                return '0.0';
+            }
+        };
+
+        $check->check(MissingMethodProvider::class);
+        $check->check(BadSignatureProvider::class);
+
+        $this->assertSame(1, $check->getRuns());
+        $this->assertStringEndsWith(
+            sprintf('has the version %d.%d, not 0.0', PHP_MAJOR_VERSION, PHP_MINOR_VERSION),
+            (string) $check->getUnavailableReason()
+        );
+        $this->assertCount(1, $this->logger->records);
+    }
+
     /**
      * @return array<string, string> Class of each provider of the category, by identifier
      */
