@@ -2,6 +2,10 @@
     "status": "error",
     "message": "Critical provider error encountered",
     "data": null,
+    "error": {
+        "code": "provider_internal_error",
+        "data": null
+    },
     "debug": {
         "error_id": "id-3",
         "provider_exception": {

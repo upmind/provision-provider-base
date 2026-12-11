@@ -2,6 +2,10 @@
     "status": "error",
     "message": "Error message",
     "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": null
+    },
     "debug": {
         "error_id": "id-1"
     }

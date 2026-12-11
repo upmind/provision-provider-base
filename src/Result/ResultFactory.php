@@ -12,6 +12,7 @@ use Throwable;
 use Upmind\ProvisionBase\ConnectionErrorClassifier;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Exception\ProviderConnectionError;
+use Upmind\ProvisionBase\Exception\ProviderHttpError;
 use Upmind\ProvisionBase\Exception\ProvisionFunctionError;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\ProviderJob;
@@ -22,23 +23,39 @@ use Upmind\ProvisionBase\ProviderJob;
 final class ResultFactory
 {
     /**
+     * A valid error code: a system code, or `<category>.<code>`.
+     */
+    private const ERROR_CODE_PATTERN = '/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/';
+
+    /**
      * Create a result with normalised values.
      *
-     * An invalid status becomes error. An empty message gets a default. Empty
-     * data or debug becomes null. Invalid known debug values are removed. A
-     * Throwable in debug exception or provider_exception becomes the result
-     * exception.
+     * An invalid status becomes error with code invalid_provider_output. An
+     * empty message gets a default. Empty data or debug becomes null. Invalid
+     * known debug values are removed. A Throwable in debug exception or
+     * provider_exception becomes the result exception.
+     *
+     * For an error result, data becomes the error data, and an invalid error
+     * code becomes provider_error. Error data which does not JSON-encode moves
+     * to debug invalid_error_data. An ok result ignores the error code and
+     * fields.
+     *
+     * @param array $errorFields The fields of the error code. Keys code and
+     *  data are reserved.
      */
     public static function make(
         string $status,
         ?string $message = null,
         ?array $data = null,
-        ?array $debug = null
+        ?array $debug = null,
+        ErrorCode|string|null $errorCode = null,
+        array $errorFields = []
     ): Result {
         $status = strtolower($status);
 
         if (!in_array($status, [Result::STATUS_OK, Result::STATUS_ERROR], true)) {
             $status = Result::STATUS_ERROR;
+            $errorCode = ErrorCode::InvalidProviderOutput;
 
             if (empty($message)) {
                 $message = 'Unexpected provider function output';
@@ -51,8 +68,14 @@ final class ResultFactory
 
         $exception = null;
         $debug = self::normaliseDebug($debug ?? [], $exception);
+        $error = null;
 
-        return new Result($status, ucfirst($message), $data ?: null, $debug ?: null, $exception);
+        if ($status === Result::STATUS_ERROR) {
+            $error = self::makeError($errorCode, $errorFields, $data, $debug);
+            $data = null;
+        }
+
+        return new Result($status, ucfirst($message), $data ?: null, $debug ?: null, $exception, $error);
     }
 
     /**
@@ -65,29 +88,48 @@ final class ResultFactory
 
     /**
      * Create an error result.
+     *
+     * @param array|null $data Error data
+     * @param array $fields The fields of the error code
      */
     public static function error(
         ?string $message = null,
         ?array $data = null,
         ?array $debug = null,
-        ?string $errorId = null
+        ?string $errorId = null,
+        ErrorCode|string $code = ErrorCode::ProviderError,
+        array $fields = []
     ): Result {
-        return self::withErrorId(self::make(Result::STATUS_ERROR, $message, $data, $debug), $errorId);
+        return self::withErrorId(
+            self::make(Result::STATUS_ERROR, $message, $data, $debug, $code, $fields),
+            $errorId
+        );
     }
 
     /**
-     * Create a result from an array with status, message, data and debug keys.
+     * Create a result from an array with status, message, data, error and debug
+     * keys.
+     *
+     * For an error result, error data takes precedence over data.
      */
     public static function fromArray(array $array): Result
     {
         $status = $array['status'] ?? null;
         $message = $array['message'] ?? null;
+        $error = is_array($array['error'] ?? null) ? $array['error'] : [];
+        $data = $array['data'] ?? null;
+
+        if (is_string($status) && strtolower($status) === Result::STATUS_ERROR && isset($error['data'])) {
+            $data = $error['data'];
+        }
 
         return self::make(
             is_string($status) ? $status : '',
             is_string($message) ? $message : '',
-            Arr::wrap($array['data'] ?? null),
-            Arr::wrap($array['debug'] ?? null)
+            Arr::wrap($data),
+            Arr::wrap($array['debug'] ?? null),
+            is_string($error['code'] ?? null) ? $error['code'] : null,
+            $error
         );
     }
 
@@ -130,7 +172,11 @@ final class ResultFactory
     public static function fromException(Throwable $e, ?string $errorId = null): Result
     {
         return self::withExceptionDebug(
-            self::error('Critical provision system error encountered', null, null, $errorId),
+            self::error(
+                'Critical provision system error encountered',
+                errorId: $errorId,
+                code: ErrorCode::InternalError
+            ),
             $e
         );
     }
@@ -141,7 +187,11 @@ final class ResultFactory
     public static function fromProviderException(Throwable $e, ?string $errorId = null): Result
     {
         return self::withProviderExceptionDebug(
-            self::error('Critical provider error encountered', null, null, $errorId),
+            self::error(
+                'Critical provider error encountered',
+                errorId: $errorId,
+                code: ErrorCode::ProviderInternalError
+            ),
             $e
         );
     }
@@ -159,7 +209,13 @@ final class ResultFactory
      */
     public static function fromFunctionError(ProvisionFunctionError $e): Result
     {
-        return self::error($e->getMessage(), $e->getData(), $e->getDebug());
+        return self::error(
+            $e->getMessage(),
+            $e->getData(),
+            $e->getDebug(),
+            code: $e->getErrorCode(),
+            fields: $e->getErrorFields()
+        );
     }
 
     /**
@@ -181,7 +237,8 @@ final class ResultFactory
             $result->getMessage(),
             $result->getData(),
             $debug ?: null,
-            $result->getException()
+            $result->getException(),
+            $result->getError()
         );
     }
 
@@ -203,13 +260,14 @@ final class ResultFactory
 
     /**
      * Set the result exception. Add the root exception to debug provider_exception.
-     * For a connection error, the message contains no URL credentials or query strings.
+     * For a connection or HTTP error, the message contains no URL credentials or
+     * query strings.
      */
     public static function withProviderExceptionDebug(Result $result, Throwable $e): Result
     {
         $result = self::withRootExceptionDebug($result, $e, 'provider_exception');
 
-        if (!$e instanceof ProviderConnectionError) {
+        if (!$e instanceof ProviderConnectionError && !$e instanceof ProviderHttpError) {
             return $result;
         }
 
@@ -340,7 +398,47 @@ final class ResultFactory
         $debug[$key] = self::formatException($root);
         $debug['message'] = 'Encountered exception: ' . get_class($root);
 
-        return new Result($result->getStatus(), $result->getMessage(), $result->getData(), $debug, $e);
+        return new Result(
+            $result->getStatus(),
+            $result->getMessage(),
+            $result->getData(),
+            $debug,
+            $e,
+            $result->getError()
+        );
+    }
+
+    /**
+     * Create the error of an error result: code, fields and data.
+     *
+     * @param array $debug Gets invalid_error_data if the data does not JSON-encode
+     */
+    private static function makeError(
+        ErrorCode|string|null $code,
+        array $fields,
+        ?array $data,
+        array &$debug
+    ): array {
+        if ($code instanceof ErrorCode) {
+            $code = $code->value;
+        }
+
+        if (!is_string($code) || !preg_match(self::ERROR_CODE_PATTERN, $code)) {
+            $code = ErrorCode::ProviderError->value;
+        }
+
+        unset($fields['code'], $fields['data']);
+        $fields = array_filter($fields, 'is_string', ARRAY_FILTER_USE_KEY);
+
+        if (!empty($data) && json_encode($data) === false) {
+            $debug['invalid_error_data'] = json_encode(
+                $data,
+                JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR
+            );
+            $data = null;
+        }
+
+        return ['code' => $code] + $fields + ['data' => $data ?: null];
     }
 
     /**

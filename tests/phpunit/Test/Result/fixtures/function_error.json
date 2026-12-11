@@ -1,8 +1,12 @@
 {
     "status": "error",
     "message": "Provider said no",
-    "data": {
-        "reason": "x"
+    "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": {
+            "reason": "x"
+        }
     },
     "debug": {
         "response": {

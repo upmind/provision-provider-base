@@ -113,7 +113,10 @@ class FunctionMetadataTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertSame('Operation not supported', $result->getMessage());
-        $this->assertSame(['reason' => 'This provider has no reseller accounts.'], $result->getData());
+        $this->assertSame(
+            ['code' => 'provider_error', 'data' => ['reason' => 'This provider has no reseller accounts.']],
+            $result->getError()
+        );
     }
 
     public function testJobForAnUnsupportedFunctionWithoutAReason(): void
@@ -124,7 +127,7 @@ class FunctionMetadataTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertSame('Operation not supported', $result->getMessage());
-        $this->assertNull($result->getData());
+        $this->assertSame(['code' => 'provider_error', 'data' => null], $result->getError());
     }
 
     public function testJobCallsASupportedFunction(): void

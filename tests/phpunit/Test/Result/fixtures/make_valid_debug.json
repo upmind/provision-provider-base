@@ -2,6 +2,7 @@
     "status": "ok",
     "message": "M",
     "data": null,
+    "error": null,
     "debug": {
         "error_id": "abc",
         "message": "dbg",

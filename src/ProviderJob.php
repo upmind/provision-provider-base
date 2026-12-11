@@ -13,10 +13,12 @@ use Upmind\ProvisionBase\Exception\InvalidFunctionParameterDataException;
 use Upmind\ProvisionBase\Exception\InvalidFunctionReturnDataException;
 use Upmind\ProvisionBase\Exception\InvalidProviderJob;
 use Upmind\ProvisionBase\Exception\ProviderConnectionError;
+use Upmind\ProvisionBase\Exception\ProviderHttpError;
 use Upmind\ProvisionBase\Exception\ProvisionFunctionError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Registry\Data\FunctionRegister;
+use Upmind\ProvisionBase\Result\ErrorCode;
 use Upmind\ProvisionBase\Result\Result;
 use Upmind\ProvisionBase\Result\ResultFactory;
 
@@ -233,13 +235,9 @@ class ProviderJob
                     $this->getParameterData()
                 );
             } catch (ProvisionFunctionError $e) {
-                throw $e;
+                throw $this->classifyError($e) ?? $e;
             } catch (Exception $e) {
-                if ($connectionError = ConnectionErrorClassifier::find($e)) {
-                    throw ProviderConnectionError::fromConnectionError($e, $connectionError);
-                }
-
-                throw new ProvisionFunctionError('Internal provision provider error', (int)$e->getCode(), $e);
+                throw $this->classifyError($e) ?? ProvisionFunctionError::internal($e);
             } catch (Error $e) {
                 throw new CriticalProvisionProviderError('Critical provision provider error', (int)$e->getCode(), $e);
             }
@@ -282,6 +280,40 @@ class ProviderJob
     }
 
     /**
+     * Create a connection or HTTP error for the first such error in the chain of
+     * the given exception, if any.
+     *
+     * A provision function error with code provider_error keeps its message,
+     * data and debug. An error with another code is never changed.
+     */
+    protected function classifyError(Exception $e): ?ProvisionFunctionError
+    {
+        $message = null;
+
+        if ($e instanceof ProvisionFunctionError) {
+            if ($e->getErrorCode() !== ErrorCode::ProviderError) {
+                return null;
+            }
+
+            $message = $e->getMessage();
+        }
+
+        if ($connectionError = ConnectionErrorClassifier::find($e)) {
+            $error = ProviderConnectionError::fromConnectionError($e, $connectionError, $message);
+        } elseif ($httpError = HttpErrorClassifier::find($e)) {
+            $error = ProviderHttpError::fromHttpError($e, $httpError, $message);
+        } else {
+            return null;
+        }
+
+        if ($e instanceof ProvisionFunctionError) {
+            $error->withData($e->getData())->withDebug(array_merge($e->getDebug(), $error->getDebug()));
+        }
+
+        return $error;
+    }
+
+    /**
      * Create a successful provider result with the given provision function
      * return data.
      */
@@ -306,12 +338,15 @@ class ProviderJob
             $result = $e->toProvisionResult();
         } elseif ($e instanceof InvalidFunctionParameterDataException) {
             $e->setErrorPrefix('parameters');
-            $result = ResultFactory::error($e->getMessage(), ['validation_errors' => $e->errors()]);
+            $result = ResultFactory::error($e->getMessage(), code: ErrorCode::InvalidParameters, fields: [
+                'validation_errors' => $e->errors(),
+                'error_codes' => $e->errorCodes(),
+            ]);
         } elseif ($e instanceof InvalidFunctionReturnDataException) {
             $e->setErrorPrefix('provider_output');
-            $result = ResultFactory::error($e->getMessage());
+            $result = ResultFactory::error($e->getMessage(), code: ErrorCode::InvalidProviderOutput);
         } elseif ($e instanceof CriticalProvisionProviderError) {
-            $result = ResultFactory::error($e->getMessage());
+            $result = ResultFactory::error($e->getMessage(), code: ErrorCode::ProviderInternalError);
         } else {
             throw $e; // at this point, any other type of exception is our bad!
         }

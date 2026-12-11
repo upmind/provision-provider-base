@@ -39,4 +39,15 @@ final class Label
 
         return implode(' ', $words);
     }
+
+    /**
+     * Make the default label of an option value. A lower case identifier gives
+     * a label as in `fromIdentifier()`. Any other value is its own label.
+     */
+    public static function fromOptionValue(string $value): string
+    {
+        return preg_match('/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/', $value) === 1
+            ? self::fromIdentifier($value)
+            : $value;
+    }
 }

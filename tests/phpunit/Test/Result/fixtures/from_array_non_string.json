@@ -1,8 +1,12 @@
 {
     "status": "error",
     "message": "Unexpected provider function output",
-    "data": {
-        "0": "scalar"
+    "data": null,
+    "error": {
+        "code": "invalid_provider_output",
+        "data": {
+            "0": "scalar"
+        }
     },
     "debug": {
         "message": "dbg",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Provider\DataSet;
 
 use ArrayAccess;
+use Error;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Jsonable;
 use Illuminate\Contracts\Validation\Factory;
@@ -67,13 +68,17 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     protected $validationEnabled = true;
 
     /**
-     * Returns an array of laravel validation rules for this data set.
+     * Returns the validation rules of this data set.
      *
-     * @link https://laravel.com/docs/5.8/validation#available-validation-rules
+     * The default reads the `Validate` and `ValidateEach` attributes of the public
+     * properties. A class can declare this method in place of properties.
      *
      * @return Rules
      */
-    abstract public static function rules(): Rules;
+    public static function rules(): Rules
+    {
+        return new Rules(Schema::of(static::class)->rules());
+    }
 
     /**
      * Instantiate the data set with the given values. Auto-validation is
@@ -87,7 +92,29 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
 
         $this->rules = static::rules();
 
+        $this->unsetDeclaredProperties();
         $this->fillNestedDataSets(); // cast values to data sets if appropriate
+        $this->coerceDeclaredValues();
+    }
+
+    /**
+     * Unset the declared properties, so that a read, a write or an `isset()` of
+     * one goes through `__get()`, `__set()` or `__isset()`. The values are in
+     * `$values`.
+     */
+    private function unsetDeclaredProperties(): void
+    {
+        foreach (Schema::of(static::class)->fields as $field) {
+            unset($this->{$field->name});
+        }
+    }
+
+    /**
+     * Convert the values of the declared properties to their types.
+     */
+    private function coerceDeclaredValues(): void
+    {
+        $this->values = Coercion::declared($this->values, Schema::of(static::class));
     }
 
     public static function getValidatorFactory(): Factory
@@ -116,7 +143,11 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
         $value = $this->recursiveToArray($value); // convert to raw array(s)
 
         $this->rawValues[$key] = $value;
-        $this->values[$key] = $this->castValue($key, $value); //cast to data set if appropriate
+        $field = Schema::of(static::class)->fields[$key] ?? null;
+
+        $value = $this->castValue($key, $value); //cast to data set if appropriate
+
+        $this->values[$key] = $field !== null ? Coercion::field($value, $field) : $value;
 
         $this->validator = null;
         $this->isValidated = false;
@@ -152,7 +183,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Determine whether the data set contains the given value by key.
+     * Determine whether the data set contains the given key. A null value counts.
      *
      * @param string $key Key of the value to be checked
      *
@@ -323,27 +354,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function fillNestedDataSets(): void
     {
-        foreach ($this->rules->raw() as $field => $rules) {
-            foreach (RuleParser::explodeRules($rules) as $rule) {
-                if (RuleParser::isDataSet($rule)) {
-                    if (is_array($data = data_get($this->values, $field))) {
-                        if (RuleParser::fieldIsArray($field)) {
-                            $field = RuleParser::unArrayField($field);
-
-                            $data = array_map(function ($data) use ($rule) {
-                                return $this->castToDataSet($data, $rule);
-                            }, $data);
-                        } else {
-                            $data = $this->castToDataSet($data, $rule);
-                        }
-
-                        data_set($this->values, $field, $data);
-                    }
-
-                    continue 2;
-                }
-            }
-        }
+        $this->values = Coercion::nest($this->values, $this->rules, $this->castToDataSet(...));
     }
 
     /**
@@ -356,23 +367,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function castValue(string $key, $value)
     {
-        $keys = [$key, sprintf('%s.*', $key)];
-
-        foreach ($keys as $ruleKey) {
-            foreach (RuleParser::explodeRules($this->rules->raw($ruleKey)) as $rule) {
-                if (RuleParser::isDataSet($rule) && is_array($value) && !empty($value)) {
-                    if (RuleParser::fieldIsArray($ruleKey)) {
-                        return array_map(function ($value) use ($rule) {
-                            return $this->castToDataSet($value, $rule);
-                        }, $value);
-                    }
-
-                    return $this->castToDataSet($value, $rule);
-                }
-            }
-        }
-
-        return $value;
+        return Coercion::nestValue($key, $value, $this->rules, $this->castToDataSet(...));
     }
 
     /**
@@ -385,16 +380,12 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     protected function castToDataSet($data, string $dataSetClass): DataSet
     {
-        /** @var DataSet $dataSet */
-        $dataSet = $dataSetClass::create($data);
-        $dataSet->autoValidation(false);
-
-        return $dataSet;
+        return Coercion::toDataSet($data, $dataSetClass);
     }
 
     /**
-     * Determine whether the data set contains the given value using array access
-     * syntax.
+     * Determine whether the data set has a value that is not null, using array
+     * access syntax. This is the meaning of `isset()`. `has()` is also true for null.
      *
      * @param string $offset
      *
@@ -402,7 +393,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function offsetExists($offset): bool
     {
-        return $this->has($offset);
+        return isset($this->values[$offset]);
     }
 
     /**
@@ -436,8 +427,8 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Determine whether the data set contains the given value using object
-     * property access syntax.
+     * Determine whether the data set has a value that is not null, using object
+     * property access syntax. This is the meaning of `isset()`. `has()` is also true for null.
      *
      * @param string $key
      *
@@ -445,7 +436,7 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function __isset($key): bool
     {
-        return $this->has($key);
+        return isset($this->values[$key]);
     }
 
     /**
@@ -465,11 +456,18 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
     }
 
     /**
-     * Don't allow mutations to the data set from outside.
+     * Don't allow mutations to the data set through a property. A class sets
+     * its own values with `setValue()`.
      */
     public function __set($key, $value): void
     {
-        return;
+        if (Schema::of(static::class)->has($key)) {
+            throw new Error(sprintf(
+                'Cannot assign data set property %s::$%s. A class sets its own values with setValue().',
+                static::class,
+                $key
+            ));
+        }
     }
 
     /**
@@ -477,7 +475,10 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
      */
     public function toArray()
     {
-        return $this->raw();
+        $this->autoValidate();
+
+        // Each nested data set gives its own array.
+        return $this->recursiveToArray($this->values);
     }
 
     /**
@@ -527,6 +528,11 @@ abstract class DataSet implements DataSetInterface, ArrayAccess, JsonSerializabl
         $this->validator = null;
 
         return array_keys(get_object_vars($this));
+    }
+
+    public function __wakeup(): void
+    {
+        $this->unsetDeclaredProperties();
     }
 
     public function __debugInfo()

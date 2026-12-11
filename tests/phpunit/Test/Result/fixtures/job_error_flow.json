@@ -1,12 +1,16 @@
 {
     "status": "error",
     "message": "The given provision function parameters were invalid",
-    "data": {
+    "data": null,
+    "error": {
+        "code": "invalid_parameters",
         "validation_errors": {
             "parameters.name": [
                 "Name is required"
             ]
-        }
+        },
+        "error_codes": [],
+        "data": null
     },
     "debug": {
         "provider_output": "null",

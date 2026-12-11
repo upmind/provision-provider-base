@@ -2,6 +2,10 @@
     "status": "error",
     "message": "M",
     "data": null,
+    "error": {
+        "code": "provider_error",
+        "data": null
+    },
     "debug": {
         "exception": {
             "type": "RuntimeException",

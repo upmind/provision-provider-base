@@ -2,6 +2,10 @@
     "status": "error",
     "message": "Critical provision system error encountered",
     "data": null,
+    "error": {
+        "code": "internal_error",
+        "data": null
+    },
     "debug": {
         "error_id": "id-2",
         "exception": {

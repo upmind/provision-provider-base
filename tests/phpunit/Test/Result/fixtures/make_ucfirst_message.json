@@ -2,5 +2,6 @@
     "status": "ok",
     "message": "Hello world",
     "data": null,
+    "error": null,
     "debug": null
 }

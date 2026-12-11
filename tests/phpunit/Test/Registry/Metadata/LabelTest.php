@@ -37,4 +37,31 @@ class LabelTest extends TestCase
             'digits' => ['ns1', 'Ns1'],
         ];
     }
-}
+
+    /**
+     * @dataProvider optionValues
+     */
+    #[DataProvider('optionValues')]
+    public function testFromOptionValue(string $value, string $label): void
+    {
+        $this->assertSame($label, Label::fromOptionValue($value));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function optionValues(): array
+    {
+        return [
+            'lower case word' => ['monthly', 'Monthly'],
+            'snake case' => ['per_month', 'Per month'],
+            'kebab case' => ['pay-as-you-go', 'Pay as you go'],
+            'acronym' => ['ssh', 'SSH'],
+            'upper case' => ['POST', 'POST'],
+            'mixed case' => ['TLSv1.2', 'TLSv1.2'],
+            'digit first' => ['4wd', '4wd'],
+            'number' => ['10', '10'],
+            'host name' => ['example.com', 'example.com'],
+            'empty' => ['', ''],
+        ];
+    }}

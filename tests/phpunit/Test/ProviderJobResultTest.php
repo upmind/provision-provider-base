@@ -58,7 +58,8 @@ class ProviderJobResultTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertSame('Provider said no', $result->getMessage());
-        $this->assertSame(['reason' => 'x'], $result->getData());
+        $this->assertNull($result->getData());
+        $this->assertSame(['code' => 'provider_error', 'data' => ['reason' => 'x']], $result->getError());
         $this->assertInstanceOf(ProvisionFunctionError::class, $result->getException());
         $this->assertSame(
             ['response', 'provider_output', 'provider_exception', 'message', 'provider_job', 'execution_time'],
