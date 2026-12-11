@@ -40,6 +40,13 @@ class Registry
     protected static ?ClassLoadCheck $classLoadCheck = null;
 
     /**
+     * The bind that is in progress, if any.
+     */
+    protected static ?FailedBind $bindInProgress = null;
+
+    protected static bool $hintsAtShutdown = false;
+
+    /**
      * Categories and providers that the registry did not register.
      *
      * @var list<FailedBind>
@@ -185,6 +192,7 @@ class Registry
         $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
 
         try {
+            self::startBind(new FailedBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, []));
             $check?->watch();
 
             if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
@@ -200,6 +208,7 @@ class Registry
             return $this->failBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, $e);
         } finally {
             $check?->unwatch();
+            self::$bindInProgress = null;
         }
 
         $this->dataEnumerated = false;
@@ -235,6 +244,7 @@ class Registry
         $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
 
         try {
+            self::startBind(new FailedBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, []));
             $check?->watch();
 
             if (!$this->hasCategory($category)) {
@@ -273,11 +283,91 @@ class Registry
             return $this->failBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, $e);
         } finally {
             $check?->unwatch();
+            self::$bindInProgress = null;
         }
 
         $this->dataEnumerated = false;
 
         return $provider;
+    }
+
+    /**
+     * Record the bind in progress. PHP code cannot catch a fatal error, but a
+     * shutdown function can say which bind had it.
+     */
+    protected static function startBind(FailedBind $bind): void
+    {
+        self::$bindInProgress = $bind;
+
+        if (!self::$hintsAtShutdown) {
+            self::$hintsAtShutdown = true;
+
+            register_shutdown_function(static function (): void {
+                self::reportFatalBindError();
+            });
+        }
+    }
+
+    /**
+     * If a fatal error ended the process during a bind, log the bind and how
+     * to continue. In a console, also print it to the error output.
+     */
+    protected static function reportFatalBindError(): void
+    {
+        $bind = self::$bindInProgress;
+
+        if ($bind === null) {
+            return;
+        }
+
+        // An error here must not stop the other shutdown functions.
+        try {
+            $error = error_get_last();
+
+            if ($error === null || !in_array($error['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_PARSE], true)) {
+                return;
+            }
+
+            if (!self::skipsBindErrors()) {
+                $advice = sprintf(
+                    'To see every bind error, run: %s=%s php artisan upmind:provision:summary',
+                    self::BIND_ERRORS_VARIABLE,
+                    self::BIND_ERRORS_SKIP
+                );
+            } elseif (($reason = self::getClassLoadCheck()->getUnavailableReason()) !== null) {
+                $advice = sprintf('The registry cannot check classes in a child process: %s.', $reason);
+            } else {
+                $advice = 'The check of the class in a child process did not find this error.'
+                    . ' Correct the class or remove the bind.';
+            }
+
+            if (in_array(PHP_SAPI, ['cli', 'phpdbg'], true) && defined('STDERR')) {
+                fwrite(STDERR, sprintf(
+                    "\nProvision %s (%s): PHP ended the process during this bind.\n%s\n",
+                    $bind->name(),
+                    $bind->class,
+                    $advice
+                ));
+            }
+
+            self::$logger?->error(
+                sprintf(
+                    'Provision %s: PHP ended the process during this bind: %s. %s',
+                    $bind->name(),
+                    rtrim($error['message'], '.'),
+                    $advice
+                ),
+                [
+                    'type' => $bind->type,
+                    'identifier' => $bind->identifier,
+                    'category' => $bind->category,
+                    'class' => $bind->class,
+                    'skipped' => false,
+                ]
+            );
+        } catch (Throwable) {
+            // The hint is not worth a second error.
+        }
     }
 
     /**

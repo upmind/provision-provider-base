@@ -158,6 +158,7 @@ class ClassLoadCheckTest extends TestCase
 
     public function testSkipModeSkipsAClassThatPhpCannotLoad(): void
     {
+        $this->requireChildProcess($this->check);
         $this->setMode('skip');
 
         $this->assertNotNull($this->registry->registerCategory('declared', DeclaredCategory::class));
@@ -184,6 +185,7 @@ class ClassLoadCheckTest extends TestCase
 
     public function testCheckDoesNotStayActiveAfterABind(): void
     {
+        $this->requireChildProcess($this->check);
         $this->setMode('skip');
 
         $this->registry->registerCategory('declared', DeclaredCategory::class);
@@ -366,6 +368,19 @@ class ClassLoadCheckTest extends TestCase
         $second->check(DeclaredProvider::class);
 
         $this->assertSame(1, $second->getRuns());
+    }
+
+    /**
+     * A test that loads a `TestStub\Fatal` class through the registry ends
+     * the test run if no child process can check the class first.
+     */
+    private function requireChildProcess(ClassLoadCheck $check): void
+    {
+        $check->check(DeclaredProvider::class);
+
+        if ($check->getUnavailableReason() !== null) {
+            $this->markTestSkipped($check->getUnavailableReason());
+        }
     }
 
     private function checkWithCache(): ClassLoadCheck

@@ -389,6 +389,15 @@ Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFo
   logs a warning and PHP ends the process as before.
 - The check covers the classes that Composer loads.
 
+Without `PROVISION_BIND_ERRORS=skip`, PHP still ends the process for such a
+class. The registry then writes the bind and the command above to the
+application log. A console command also prints them:
+
+```
+Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo): PHP ended the process during this bind.
+To see every bind error, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
+```
+
 #### Using the Provision Registry
 
 The provision [Registry](./src/Registry/Registry.php) uses reflection to inspect

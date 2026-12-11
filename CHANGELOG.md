@@ -129,6 +129,9 @@ All notable changes to the package will be documented in this file.
     An entry is valid while the files of the class keep their content.
     `upmind:provision:clear` deletes the file. Add `ClassLoadCache`
   - Add the dependency `symfony/process`
+- Say which bind was in progress when a PHP fatal error ends the process. The registry writes the bind
+  and the `upmind:provision:summary` command to the application log. A console command also prints
+  them to the error output
 - Update `upmind:provision:cache` to build the registry before it replaces the cache. A bind error
   no longer clears the cache
 
