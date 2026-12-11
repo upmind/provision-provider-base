@@ -15,7 +15,7 @@ use Upmind\ProvisionBase\TestStub\Fatal\MissingMethodProvider;
  */
 class FatalBindErrorTest extends TestCase
 {
-    private const ONE_LINER = 'To see every bind error, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary';
+    private const ONE_LINER = 'To start without the broken classes and list them, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary';
 
     private string $logFile;
 

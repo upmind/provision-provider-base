@@ -395,7 +395,7 @@ application log. A console command also prints them:
 
 ```
 Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo): PHP ended the process during this bind.
-To see every bind error, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
+To start without the broken classes and list them, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
 ```
 
 #### Using the Provision Registry

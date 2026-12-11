@@ -330,7 +330,7 @@ class Registry
 
             if (!self::skipsBindErrors()) {
                 $advice = sprintf(
-                    'To see every bind error, run: %s=%s php artisan upmind:provision:summary',
+                    'To start without the broken classes and list them, run: %s=%s php artisan upmind:provision:summary',
                     self::BIND_ERRORS_VARIABLE,
                     self::BIND_ERRORS_SKIP
                 );
