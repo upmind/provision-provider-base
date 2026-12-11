@@ -109,6 +109,7 @@ All notable changes to the package will be documented in this file.
   - Each argument is a value or an `Option` with a value and a label
   - Add `FieldRegister::getOptions()`. A field with an `in` rule has options with default labels
 - Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
+- Add `EmptyResult`, the return data set of a function with no return values
 - Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
   - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value
 

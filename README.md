@@ -97,7 +97,7 @@ namespace Upmind\ProvisionExample\Category\CoffeeSubscription;
 
 use Upmind\ProvisionBase\Provider\BaseCategory;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
-use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionBase\Provider\DataSet\EmptyResult;
 use Upmind\ProvisionBase\Registry\Metadata\Effect;
 use Upmind\ProvisionBase\Registry\Metadata\Lifecycle;
 use Upmind\ProvisionBase\Registry\Metadata\ProvisionFunction;
@@ -136,7 +136,7 @@ abstract class CoffeeSubscriptionCategory extends BaseCategory
         lifecycle: Lifecycle::Terminate,
         label: 'Cancel subscription',
     )]
-    abstract public function cancel(SubscriptionId $params): ResultData;
+    abstract public function cancel(SubscriptionId $params): EmptyResult;
 }
 ```
 
@@ -178,7 +178,7 @@ namespace Upmind\ProvisionExample\Category\CoffeeSubscription;
 
 use Upmind\ProvisionBase\Provider\Contract\ProviderInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
-use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionBase\Provider\DataSet\EmptyResult;
 use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration;
 use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\SubscribeParams;
 use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\Subscription;
@@ -225,9 +225,9 @@ class RoasterFoo extends CoffeeSubscriptionCategory implements ProviderInterface
             ->setStatus('paused');
     }
 
-    public function cancel(SubscriptionId $params): ResultData
+    public function cancel(SubscriptionId $params): EmptyResult
     {
-        return ResultData::create()->setMessage('Subscription cancelled');
+        return EmptyResult::create()->setMessage('Subscription cancelled');
     }
 }
 ```
@@ -868,8 +868,8 @@ class Subscription extends ResultData
 }
 ```
 
-A function with no return values can return `ResultData` itself, as `cancel`
-does.
+A function with no return values returns
+[EmptyResult](./src/Provider/DataSet/EmptyResult.php), as `cancel` does.
 
 ### Configuration Data Sets
 
