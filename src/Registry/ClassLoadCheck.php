@@ -6,7 +6,6 @@ namespace Upmind\ProvisionBase\Registry;
 
 use Closure;
 use Composer\Autoload\ClassLoader;
-use Psr\Log\LogLevel;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -60,11 +59,6 @@ class ClassLoadCheck
     protected bool $savesAtShutdown = false;
 
     /**
-     * Whether the watch checks a class that the file cache cannot keep.
-     */
-    protected bool $always = true;
-
-    /**
      * @param ClassLoadCache|null $cache File cache of the classes that passed, if any
      */
     public function __construct(protected ?ClassLoadCache $cache = null)
@@ -110,19 +104,15 @@ class ClassLoadCheck
 
     /**
      * Check each class that PHP loads from now on.
-     *
-     * @param bool $always False to check a class only if the file cache can keep the result
      */
-    public function watch(bool $always = true): void
+    public function watch(): void
     {
-        $this->always = $always;
-
         if ($this->autoloader !== null) {
             return;
         }
 
         $this->autoloader = function (string $class): void {
-            $this->check($class, $this->always);
+            $this->check($class);
         };
 
         spl_autoload_register($this->autoloader, true, true);
@@ -139,12 +129,9 @@ class ClassLoadCheck
     /**
      * Check that PHP can load the given class.
      *
-     * @param bool $always False to check the class only if the file cache can keep the result.
-     *                     Without the cache, each start pays for each child process again.
-     *
      * @throws RegistryError If the class ends the child process
      */
-    public function check(string $class, bool $always = true): void
+    public function check(string $class): void
     {
         $key = strtolower(ltrim($class, '\\'));
 
@@ -167,12 +154,6 @@ class ClassLoadCheck
 
                 return;
             }
-
-            if (!$always && !$this->cache?->isWritable()) {
-                return;
-            }
-
-            $this->always = $always;
 
             $this->checking = true;
 
@@ -344,11 +325,10 @@ class ClassLoadCheck
     {
         $this->unavailable = $reason;
 
-        // Without the skip mode, each start can come here. Do not fill the log.
-        Registry::getLogger()?->log(
-            $this->always ? LogLevel::WARNING : LogLevel::DEBUG,
-            sprintf('Provision registry cannot check classes in a child process: %s', $reason)
-        );
+        Registry::getLogger()?->warning(sprintf(
+            'Provision registry cannot check classes in a child process: %s',
+            $reason
+        ));
 
         return null;
     }

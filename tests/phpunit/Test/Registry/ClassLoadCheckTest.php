@@ -158,7 +158,6 @@ class ClassLoadCheckTest extends TestCase
 
     public function testSkipModeSkipsAClassThatPhpCannotLoad(): void
     {
-        $this->requireChildProcess($this->check);
         $this->setMode('skip');
 
         $this->assertNotNull($this->registry->registerCategory('declared', DeclaredCategory::class));
@@ -185,7 +184,6 @@ class ClassLoadCheckTest extends TestCase
 
     public function testCheckDoesNotStayActiveAfterABind(): void
     {
-        $this->requireChildProcess($this->check);
         $this->setMode('skip');
 
         $this->registry->registerCategory('declared', DeclaredCategory::class);
@@ -197,69 +195,12 @@ class ClassLoadCheckTest extends TestCase
         $this->assertSame($runs, $this->check->getRuns());
     }
 
-    public function testDefaultModeThrowsABindErrorForAClassThatPhpCannotLoad(): void
-    {
-        $check = $this->checkWithCache();
-        $this->requireChildProcess($check);
-
-        Registry::setClassLoadCheck($check);
-
-        $this->registry->registerCategory('declared', DeclaredCategory::class);
-
-        try {
-            $this->registry->registerProvider('declared', 'missing', MissingMethodProvider::class);
-            $this->fail('The bind must throw');
-        } catch (RegistryError $e) {
-            $this->assertStringStartsWith(
-                'Provision provider declared/missing (' . MissingMethodProvider::class . ') has 1 problem:'
-                    . "\n- PHP cannot load " . MissingMethodProvider::class . ': ',
-                $e->getMessage()
-            );
-            $this->assertStringEndsWith('set the environment variable PROVISION_BIND_ERRORS=skip.', $e->getMessage());
-        }
-
-        $this->assertNotNull($this->registry->registerProvider('declared', 'good', DeclaredProvider::class));
-    }
-
-    public function testDefaultModeStartsNoProcessWithoutACacheFile(): void
+    public function testDefaultModeStartsNoProcess(): void
     {
         $this->registry->registerCategory('declared', DeclaredCategory::class);
         $this->registry->registerProvider('declared', 'good', DeclaredProvider::class);
 
-        $this->check->check(MissingMethodProvider::class, false);
-
         $this->assertSame(0, $this->check->getRuns());
-    }
-
-    public function testDefaultModeStartsNoProcessIfTheCacheFileCannotBeWritten(): void
-    {
-        $this->cacheFile = sys_get_temp_dir() . '/no-such-directory-' . bin2hex(random_bytes(6)) . '/check.json';
-
-        $check = $this->checkWithCache();
-        $check->check(MissingMethodProvider::class, false);
-        $check->saveCache();
-
-        $this->assertSame(0, $check->getRuns());
-        $this->assertSame([], $this->logger->records);
-    }
-
-    public function testDefaultModeUsesACacheFileThatCannotBeWritten(): void
-    {
-        $first = $this->checkWithCache();
-        $first->check(DeclaredProvider::class);
-        $first->saveCache();
-
-        chmod($this->cacheFile, 0444);
-
-        if (is_writable($this->cacheFile)) {
-            $this->markTestSkipped('This user can write a read-only file');
-        }
-
-        $second = $this->checkWithCache();
-        $second->check(DeclaredProvider::class, false);
-        $second->check(MissingMethodProvider::class, false);
-
-        $this->assertSame(0, $second->getRuns());
     }
 
     public function testCheckThatCannotRunLogsOneWarningAndPasses(): void
@@ -280,20 +221,6 @@ class ClassLoadCheckTest extends TestCase
             [['warning', 'Provision registry cannot check classes in a child process: The function proc_open is not available']],
             $this->logger->records
         );
-    }
-
-    public function testCheckThatCannotRunLogsAtTheDebugLevelWithoutTheSkipMode(): void
-    {
-        $check = new class (new ClassLoadCache($this->cacheFile)) extends ClassLoadCheck {
-            protected function command(string $class, string $marker): ?array
-            {
-                return $this->setUnavailable('The function proc_open is not available');
-            }
-        };
-
-        $check->check(DeclaredProvider::class, false);
-
-        $this->assertSame('debug', $this->logger->records[0][0] ?? null);
     }
 
     public function testCheckDoesNotUseAChildProcessOfAnotherPhpVersion(): void
@@ -439,19 +366,6 @@ class ClassLoadCheckTest extends TestCase
         $second->check(DeclaredProvider::class);
 
         $this->assertSame(1, $second->getRuns());
-    }
-
-    /**
-     * A test that loads a `TestStub\Fatal` class through the registry ends
-     * the test run if no child process can check the class first.
-     */
-    private function requireChildProcess(ClassLoadCheck $check): void
-    {
-        $check->check(DeclaredProvider::class);
-
-        if ($check->getUnavailableReason() !== null) {
-            $this->markTestSkipped($check->getUnavailableReason());
-        }
     }
 
     private function checkWithCache(): ClassLoadCheck

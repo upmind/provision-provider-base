@@ -365,18 +365,17 @@ One broken category or provider then does not stop the application.
 
 PHP ends the process when it loads some broken classes, for example a provider
 that does not declare an abstract method of its category. PHP code cannot
-catch this error. The registry thus loads each class of a bind in a child PHP
-process first. A class that ends the child process is a bind error, and the
-message of PHP is its problem:
+catch this error. With `PROVISION_BIND_ERRORS=skip`, the registry thus loads
+each class of a bind in a child PHP process first. A class that ends the child
+process is a bind error, and the message of PHP is its problem:
 
 ```
-Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo) has 1 problem:
-- PHP cannot load Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo: Class Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\HelloWorld\HelloWorldCategory::greeting)
-To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
+Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo)
+  - PHP cannot load Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo: Class Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\HelloWorld\HelloWorldCategory::greeting)
 ```
 
-- The check runs when the registry does the binds. A cached registry does
-  none.
+- The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
+  registry does the binds. A cached registry does none.
 - The registry keeps the classes that passed in the file
   `bootstrap/cache/provision-class-check.json`. A later start needs no child
   process for a class while each file that its child process loaded keeps its
@@ -384,13 +383,10 @@ To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
 - The file does not keep a class that failed. Each start checks the class
   again, so a fix shows at once.
 - `upmind:provision:clear` also deletes the file.
-- If the file cannot be written, each start pays for each child process
-  again. The check then runs only with `PROVISION_BIND_ERRORS=skip`.
 - The check needs the function `proc_open` and a PHP command line binary of
   the same PHP version. This also applies to a web request: the child process
-  is always a command line process. If one is not available, PHP ends the
-  process as before. With `PROVISION_BIND_ERRORS=skip`, the registry also
-  logs a warning.
+  is always a command line process. If one is not available, the registry
+  logs a warning and PHP ends the process as before.
 - The check covers the classes that Composer loads.
 
 #### Using the Provision Registry

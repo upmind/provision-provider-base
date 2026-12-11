@@ -35,7 +35,7 @@ class Registry
     protected static ?LoggerInterface $logger = null;
 
     /**
-     * Check of each class of a bind in a child process.
+     * Check of each class in a child process, for the skip mode.
      */
     protected static ?ClassLoadCheck $classLoadCheck = null;
 
@@ -132,7 +132,8 @@ class Registry
     }
 
     /**
-     * Get the check that loads each class of a bind in a child process.
+     * Get the check that loads each class of a bind in a child process. The
+     * registry uses it only when a bind error skips the class.
      */
     public static function getClassLoadCheck(): ClassLoadCheck
     {
@@ -181,11 +182,10 @@ class Registry
             return null;
         }
 
-        $check = self::getClassLoadCheck();
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
 
         try {
-            // Without the skip mode, a class is checked only if the file cache can keep the result.
-            $check->watch(self::skipsBindErrors());
+            $check?->watch();
 
             if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
                 throw new InvalidArgumentException(
@@ -199,7 +199,7 @@ class Registry
         } catch (Throwable $e) {
             return $this->failBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, $e);
         } finally {
-            $check->unwatch();
+            $check?->unwatch();
         }
 
         $this->dataEnumerated = false;
@@ -232,11 +232,10 @@ class Registry
             ? $category->getIdentifier()
             : (string) $category;
 
-        $check = self::getClassLoadCheck();
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
 
         try {
-            // Without the skip mode, a class is checked only if the file cache can keep the result.
-            $check->watch(self::skipsBindErrors());
+            $check?->watch();
 
             if (!$this->hasCategory($category)) {
                 throw new InvalidArgumentException(sprintf(
@@ -273,7 +272,7 @@ class Registry
         } catch (Throwable $e) {
             return $this->failBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, $e);
         } finally {
-            $check->unwatch();
+            $check?->unwatch();
         }
 
         $this->dataEnumerated = false;
