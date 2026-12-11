@@ -33,11 +33,15 @@ final class Schema
      * The rule that each type gives, first, then the other rules that
      * guarantee a value which converts to the type.
      *
+     * `bool` has `boolean` only. `accepted` and `declined` accept values that
+     * `boolean` rejects, and `accepted_if` and `declined_if` do not always
+     * apply.
+     *
      * @var array<string, string[]>
      */
     private const TYPE_RULES = [
         'string' => ['string'],
-        'bool' => ['boolean', 'accepted', 'declined'],
+        'bool' => ['boolean'],
         'int' => ['integer'],
         'float' => ['numeric', 'decimal', 'integer'],
         'array' => ['array', 'list'],

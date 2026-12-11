@@ -14,9 +14,9 @@ namespace Upmind\ProvisionBase\Provider\DataSet;
  */
 final class Coercion
 {
-    private const TRUE = [true, 1, '1', 'yes', 'on', 'true'];
+    private const TRUE = [true, 1, '1'];
 
-    private const FALSE = [false, 0, '0', 'no', 'off', 'false'];
+    private const FALSE = [false, 0, '0'];
 
     /**
      * Convert the given value to the given type. A value that has no

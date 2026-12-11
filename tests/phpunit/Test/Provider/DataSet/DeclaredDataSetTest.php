@@ -37,6 +37,7 @@ use Upmind\ProvisionBase\TestStub\Declared\RulesAndAttributes;
 use Upmind\ProvisionBase\TestStub\Declared\RulesAndProperty;
 use Upmind\ProvisionBase\TestStub\Declared\RulesLoop;
 use Upmind\ProvisionBase\TestStub\Declared\RulesWithDeclaredChild;
+use Upmind\ProvisionBase\TestStub\Declared\Terms;
 use Upmind\ProvisionBase\TestStub\TestDataSet;
 
 class DeclaredDataSetTest extends TestCase
@@ -45,7 +46,7 @@ class DeclaredDataSetTest extends TestCase
         'username' => 'bob',
         'domain' => 'example.com',
         'suspended' => '1',
-        'marketing' => 'false',
+        'marketing' => '0',
         'port' => '2083',
         'disk_gb' => '10',
         'customer_id' => '0042',
@@ -184,10 +185,10 @@ class DeclaredDataSetTest extends TestCase
 
     public function testValidationUsesTheValuesAsSent(): void
     {
-        // "yes" does not pass the boolean rule, although it converts to true.
-        $account = new Account(['username' => 'bob', 'port' => 1, 'suspended' => 'yes']);
+        // The value 1.5 does not pass the integer rule, although a cast gives 1.
+        $account = new Account(['username' => 'bob', 'port' => 1.5]);
 
-        $this->assertArrayHasKey('suspended', $account->errors());
+        $this->assertArrayHasKey('port', $account->errors());
     }
 
     public function testNestedErrorsHaveTheParentKey(): void
@@ -382,10 +383,40 @@ class DeclaredDataSetTest extends TestCase
     {
         $rules = Inferred::rules()->raw();
 
-        $this->assertSame(['required', 'accepted'], $rules['terms'], 'accepted does the job of boolean');
         $this->assertSame(['present', 'array'], $rules['tags'], 'present does the job of required');
         $this->assertSame(['required', 'string'], Account::rules()->raw()['username'], 'No rule is added twice');
-        $this->assertSame(['nullable', 'sometimes', 'declined'], Account::rules()->raw()['marketing']);
+    }
+
+    public function testBoolPropertyAlwaysHasTheBooleanRule(): void
+    {
+        $this->assertSame(['required', 'boolean', 'accepted'], Inferred::rules()->raw()['terms']);
+        $this->assertSame(
+            ['nullable', 'sometimes', 'boolean', 'declined'],
+            Account::rules()->raw()['marketing']
+        );
+        $this->assertSame(
+            ['nullable', 'boolean', 'accepted_if:plan,paid'],
+            Terms::rules()->raw()['terms']
+        );
+    }
+
+    public function testAcceptedRulesAddNoValuesToABoolProperty(): void
+    {
+        $paid = static fn ($value): Terms => new Terms(['plan' => 'paid', 'terms' => $value, 'always' => $value]);
+        $free = static fn ($value): Terms => new Terms(['plan' => 'free', 'terms' => $value, 'always' => true]);
+
+        foreach ([true, 1, '1'] as $value) {
+            $this->assertSame([], $this->errorsOf($paid($value)));
+            $this->assertTrue($paid($value)->terms);
+        }
+
+        foreach (['yes', 'on', 'true'] as $value) {
+            $this->assertSame(['always', 'terms'], $this->errorsOf($paid($value)));
+        }
+
+        $this->assertSame(['always', 'terms'], $this->errorsOf($paid(false)));
+        $this->assertSame([], $this->errorsOf($free(false)), 'accepted_if does not apply');
+        $this->assertSame(['terms'], $this->errorsOf($free('yes')), 'boolean applies with no condition');
     }
 
     public function testUnionTypeGivesThePresenceRuleOnly(): void
@@ -454,7 +485,7 @@ class DeclaredDataSetTest extends TestCase
             'port' => '2083',
             'disk_gb' => '1.5',
             'sandbox' => '0',
-            'terms' => 'yes',
+            'terms' => '1',
             'tags' => [],
             'customer_id' => 5,
             'primary_ns' => ['host' => 'ns1.example.com'],

@@ -625,8 +625,6 @@ declared type:
 |---|---|---|---|
 | `bool` | `boolean` | `true`, `1`, `"1"` | `true` |
 | `bool` | `boolean` | `false`, `0`, `"0"` | `false` |
-| `bool` | `accepted` | `"yes"`, `"on"`, `"true"` | `true` |
-| `bool` | `declined` | `"no"`, `"off"`, `"false"` | `false` |
 | `int` | `integer` | `"2083"`, `2083.0` | `2083` |
 | `float` | `numeric` | `10`, `"10"` | `10.0` |
 | Nullable, not `string`, e.g., `?int` | `nullable` | `""` | `null` |
@@ -681,10 +679,13 @@ with the `mixed` type, gives no rules.
 
 A rule of `Validate` that does the same job replaces the rule from the type:
 
-- `accepted` or `declined` replaces `boolean`. `list` replaces `array`.
-  `decimal` or `integer` replaces `numeric`.
+- `list` replaces `array`. `decimal` or `integer` replaces `numeric`.
 - A rule that says when a value must be present replaces `required`, e.g.,
   `present`, `sometimes` or `required_if`.
+
+A `bool` property always has `boolean`. `accepted`, `declined`, `accepted_if`
+and `declined_if` add to it: `accepted` then accepts `true`, `1` and `"1"`
+only. For `"yes"` or `"on"`, use a property with no type.
 
 `required` rejects an empty string and an empty array. For a `string` or
 `array` property that accepts them, use `present`:
@@ -885,6 +886,8 @@ The behaviour of a migrated class changes in these ways:
 - The type adds its rule. A field with the rule `numeric` and the type
   `?string` now also has the rule `string`, and rejects the number `5`. Use
   the type that agrees with the rule, e.g., `?float`.
+- A `bool` property with `accepted` or `declined` rejects `"yes"`, `"on"`,
+  `"true"`, `"no"`, `"off"` and `"false"`, because it also has `boolean`.
 - A property that is not nullable needs a rule that requires a value. A field
   with `sometimes` or `required_if` needs a nullable type.
 - A field with the name of a property of a parent class cannot be a declared
