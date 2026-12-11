@@ -221,7 +221,7 @@ class ClassLoadCheck
     /**
      * Load the given class in a child process.
      *
-     * @return array{passed: list<string>, failed: string|null, error: string|null, php: string, files: array<string, array{int, int}>}|null Null with no result
+     * @return array{passed: list<string>, failed: string|null, error: string|null, php: string, files: array<string, string>}|null Null with no result
      */
     protected function run(string $class): ?array
     {
@@ -312,6 +312,7 @@ class ClassLoadCheck
             'log_errors=0',
             self::SCRIPT,
             $marker,
+            ClassLoadCache::HASH,
             $class,
             ...$autoloadFiles,
         ];

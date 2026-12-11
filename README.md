@@ -379,8 +379,7 @@ Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFo
 - The registry keeps the classes that passed in the file
   `bootstrap/cache/provision-class-check.json`. A later start needs no child
   process for a class while each file that its child process loaded keeps its
-  modification time and size. The first start, and the start after a change,
-  are slower.
+  content. The first start, and the start after a change, are slower.
 - The file does not keep a class that failed. Each start checks the class
   again, so a fix shows at once.
 - `upmind:provision:clear` also deletes the file.

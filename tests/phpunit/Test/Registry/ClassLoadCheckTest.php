@@ -266,11 +266,11 @@ class ClassLoadCheckTest extends TestCase
         $first->check(DeclaredProvider::class);
         $first->saveCache();
 
-        // Give the file of the provider class another modification time.
+        // Give the file of the provider class another content hash.
         $this->editCacheFile(function (array $data): array {
             foreach ($data['files'] as $index => [$path]) {
                 if (str_ends_with($path, 'DeclaredProvider.php')) {
-                    $data['files'][$index][1]--;
+                    $data['files'][$index][1] = 'changed';
                 }
             }
 

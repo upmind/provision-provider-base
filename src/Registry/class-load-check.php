@@ -8,11 +8,12 @@ declare(strict_types=1);
  * marker and then the result as JSON: the classes it loaded, the class and
  * the PHP message of a fatal error, the PHP version and each included file.
  *
- * Arguments: the marker, the class, then each Composer autoload file.
+ * Arguments: the marker, the hash algorithm for the files, the class, then
+ * each Composer autoload file.
  */
 
 (static function (array $arguments): void {
-    [, $marker, $class] = $arguments;
+    [, $marker, $hash, $class] = $arguments;
 
     $state = new stdClass();
     $state->known = [];
@@ -25,7 +26,7 @@ declare(strict_types=1);
         get_declared_traits()
     );
 
-    register_shutdown_function(static function () use ($state, $marker, $declared): void {
+    register_shutdown_function(static function () use ($state, $marker, $hash, $declared): void {
         $error = error_get_last();
         $fatal = $state->current !== null
             && $error !== null
@@ -37,13 +38,13 @@ declare(strict_types=1);
             'error' => $fatal ? $error['message'] : null,
             'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
             'files' => array_map(
-                static fn (string $file): array => [(int) @filemtime($file), (int) @filesize($file)],
+                static fn (string $file): string => (string) @hash_file($hash, $file),
                 array_combine(get_included_files(), get_included_files())
             ),
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     });
 
-    foreach (array_slice($arguments, 3) as $file) {
+    foreach (array_slice($arguments, 4) as $file) {
         require $file;
     }
 

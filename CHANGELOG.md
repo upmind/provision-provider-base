@@ -126,7 +126,7 @@ All notable changes to the package will be documented in this file.
     cannot load, for example one without an abstract method of its category, is a bind error and no
     longer ends the process. Add `ClassLoadCheck` and `Registry::getClassLoadCheck()`
   - The registry keeps the classes that passed in the file `bootstrap/cache/provision-class-check.json`.
-    An entry is valid while the files of the class keep their modification time and size.
+    An entry is valid while the files of the class keep their content.
     `upmind:provision:clear` deletes the file. Add `ClassLoadCache`
   - Add the dependency `symfony/process`
 - Update `upmind:provision:cache` to build the registry before it replaces the cache. A bind error

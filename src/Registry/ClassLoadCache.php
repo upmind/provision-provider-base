@@ -10,15 +10,20 @@ use Throwable;
  * File cache of the classes that passed the class load check.
  *
  * A child process gives one group: the classes it loaded and each file it
- * included. A group is valid while each of its files keeps its modification
- * time and size. The cache does not keep a class that failed.
+ * included. A group is valid while each of its files keeps its content. The
+ * cache does not keep a class that failed.
  */
 class ClassLoadCache
 {
     /**
-     * Each file of the groups, as path, modification time and size.
+     * Hash algorithm for the content of a file. It is fast and not for security.
+     */
+    public const HASH = 'xxh3';
+
+    /**
+     * Each file of the groups, as path and hash of the content.
      *
-     * @var list<array{string, int, int}>
+     * @var list<array{string, string}>
      */
     protected array $files = [];
 
@@ -44,7 +49,7 @@ class ClassLoadCache
     protected array $fileUnchanged = [];
 
     /**
-     * Index of each file, by path, modification time and size.
+     * Index of each file, by path and hash.
      *
      * @var array<string, int>
      */
@@ -94,7 +99,7 @@ class ClassLoadCache
      * Add the group of one child process.
      *
      * @param list<string> $classes Lower-case names of the classes it loaded
-     * @param array<string, array{int, int}> $files Modification time and size of each file it included, by path
+     * @param array<string, string> $files Hash of the content of each file it included, by path
      */
     public function put(array $classes, array $files): void
     {
@@ -112,11 +117,11 @@ class ClassLoadCache
 
         $indexes = [];
 
-        foreach ($files as $path => [$time, $size]) {
-            $key = $path . '|' . $time . '|' . $size;
+        foreach ($files as $path => $hash) {
+            $key = $path . '|' . $hash;
 
             if (!isset($this->fileIndexes[$key])) {
-                $this->files[] = [(string) $path, (int) $time, (int) $size];
+                $this->files[] = [(string) $path, (string) $hash];
                 $this->fileIndexes[$key] = array_key_last($this->files);
             }
 
@@ -225,15 +230,15 @@ class ClassLoadCache
         }
 
         foreach ($data['files'] as $file) {
-            if (!is_array($file) || !is_string($file[0] ?? null) || !is_int($file[1] ?? null) || !is_int($file[2] ?? null)) {
+            if (!is_array($file) || !is_string($file[0] ?? null) || !is_string($file[1] ?? null)) {
                 return;
             }
         }
 
         $this->files = array_values($data['files']);
 
-        foreach ($this->files as $index => [$path, $time, $size]) {
-            $this->fileIndexes[$path . '|' . $time . '|' . $size] = $index;
+        foreach ($this->files as $index => [$path, $hash]) {
+            $this->fileIndexes[$path . '|' . $hash] = $index;
         }
 
         foreach (array_values($data['groups']) as $index => $group) {
@@ -271,9 +276,9 @@ class ClassLoadCache
             return false;
         }
 
-        [$path, $time, $size] = $this->files[$file];
+        [$path, $hash] = $this->files[$file];
 
-        return @filemtime($path) === $time && @filesize($path) === $size;
+        return is_file($path) && @hash_file(self::HASH, $path) === $hash;
     }
 
     protected function forgetGroup(int $group): void
