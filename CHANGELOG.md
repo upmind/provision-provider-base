@@ -113,6 +113,27 @@ All notable changes to the package will be documented in this file.
 - Add `EmptyResult`, the return data set of a function with no return values
 - Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
   - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value
+- Check each category and provider, with its data sets, in its own bind
+  - `RegistryError` names the category or provider and lists the problems of all its data sets.
+    `getProblems()` and `getBind()` return them
+  - The registry writes each problem, and each warning, to the application log
+  - A provider with a problem does not stay in its category. Add `CategoryRegisterInterface::removeProvider()`
+- Add the environment variable `PROVISION_BIND_ERRORS`. With the value `skip`, the registry logs a bind
+  error and does not register the class
+  - Add `Registry::getSkippedBinds()`. The `upmind:provision:summary` command lists the skipped classes
+    with their problems, and fails if there is one
+  - In this mode the registry loads each class of a bind in a child PHP process first. A class that PHP
+    cannot load, for example one without an abstract method of its category, is a bind error and no
+    longer ends the process. Add `ClassLoadCheck` and `Registry::getClassLoadCheck()`
+  - The registry keeps the classes that passed in the file `bootstrap/cache/provision-class-check.json`.
+    An entry is valid while the files of the class keep their content.
+    `upmind:provision:clear` deletes the file. Add `ClassLoadCache`
+  - Add the dependency `symfony/process`
+- Say which bind was in progress when a PHP fatal error ends the process. The registry writes the bind
+  and the `upmind:provision:summary` command to the application log. A console command also prints
+  them to the error output
+- Update `upmind:provision:cache` to build the registry before it replaces the cache. A bind error
+  no longer clears the cache
 
 ## v4.3.4 - 2025-12-22
 

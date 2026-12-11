@@ -333,6 +333,71 @@ class ServiceProvider extends ProvisionServiceProvider
 }
 ```
 
+#### Bind Errors
+
+Each bind checks its class and the data sets of the class. A class with a
+problem throws [RegistryError](./src/Exception/RegistryError.php), and the
+application does not start. The error names the category or provider and lists
+each problem. The registry also writes each problem to the application log.
+
+```
+Provision provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo) has 2 problems:
+- Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration::$port has the type DateTime. Use string, bool, int, float, array, mixed or a data set class.
+- Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration::$api_key has the rule required|max:5. Give each rule as its own value, not with | between the rules.
+To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
+```
+
+To start without the broken classes and list them, run:
+
+```bash
+PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
+```
+
+With `PROVISION_BIND_ERRORS=skip`, the registry logs the problems and does not
+register the class. The application starts without it. A provider of a skipped
+category is also skipped. The summary lists each skipped class with its
+problems, and the command fails if there is one.
+
+For local development, add `PROVISION_BIND_ERRORS=skip` to the `.env` file.
+One broken category or provider then does not stop the application.
+
+`Registry::getSkippedBinds()` returns the skipped classes.
+
+PHP ends the process when it loads some broken classes, for example a provider
+that does not declare an abstract method of its category. PHP code cannot
+catch this error. With `PROVISION_BIND_ERRORS=skip`, the registry thus loads
+each class of a bind in a child PHP process first. A class that ends the child
+process is a bind error, and the message of PHP is its problem:
+
+```
+Provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo)
+  - PHP cannot load Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo: Class Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\CoffeeSubscription\CoffeeSubscriptionCategory::pause)
+```
+
+- The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
+  registry does the binds. A cached registry does none.
+- The registry keeps the classes that passed in the file
+  `bootstrap/cache/provision-class-check.json`. A later start needs no child
+  process for a class while each file that its child process loaded keeps its
+  content. The first start, and the start after a change, are slower.
+- The file does not keep a class that failed. Each start checks the class
+  again, so a fix shows at once.
+- `upmind:provision:clear` also deletes the file.
+- The check needs the function `proc_open` and a PHP command line binary of
+  the same PHP version. This also applies to a web request: the child process
+  is always a command line process. If one is not available, the registry
+  logs a warning and PHP ends the process as before.
+- The check covers the classes that Composer loads.
+
+Without `PROVISION_BIND_ERRORS=skip`, PHP still ends the process for such a
+class. The registry then writes the bind and the command above to the
+application log. A console command also prints them:
+
+```
+Provision provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo): PHP ended the process during this bind.
+To start without the broken classes and list them, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
+```
+
 #### Using the Provision Registry
 
 The provision [Registry](./src/Registry/Registry.php) uses reflection to inspect
@@ -406,6 +471,10 @@ performance of the laravel application.
 
 When caching the registry, buffered registers will then be evaluated, verified
 and enumerated before the serialized form of the registry is returned.
+
+A bind error occurs at this time for a buffered register. The
+`upmind:provision:cache` command then fails and the cache keeps the registry
+that it has.
 
 See the below example of how to cache the registry in a laravel application,
 which could be implemented as an artisan command for example:

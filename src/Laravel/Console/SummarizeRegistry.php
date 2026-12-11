@@ -33,7 +33,38 @@ class SummarizeRegistry extends Command
     {
         $this->outputRegistrySummary($registry);
 
-        return 0;
+        return $this->outputSkippedBinds($registry) ? 1 : 0;
+    }
+
+    /**
+     * Output each category and provider that the registry skipped, with its
+     * problems.
+     *
+     * @return bool True if the registry skipped a bind
+     */
+    protected function outputSkippedBinds(Registry $registry): bool
+    {
+        $skipped = $registry->getSkippedBinds();
+
+        if ($skipped === []) {
+            return false;
+        }
+
+        $this->error(sprintf(
+            'Provision registry skipped %d %s with bind errors:',
+            count($skipped),
+            count($skipped) === 1 ? 'class' : 'classes'
+        ));
+
+        foreach ($skipped as $bind) {
+            $this->line(sprintf('%s (%s)', ucfirst($bind->name()), $bind->class));
+
+            foreach ($bind->problems as $problem) {
+                $this->line('  - ' . $problem);
+            }
+        }
+
+        return true;
     }
 
     /**

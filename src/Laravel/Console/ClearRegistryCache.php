@@ -5,6 +5,7 @@ namespace Upmind\ProvisionBase\Laravel\Console;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository as CacheInterface;
 use Upmind\ProvisionBase\Laravel\ProvisionServiceProvider;
+use Upmind\ProvisionBase\Registry\Registry;
 
 /**
  * Clear the provision registry cache.
@@ -31,6 +32,8 @@ class ClearRegistryCache extends Command
     public function handle(CacheInterface $cache): int
     {
         $this->clearRegistry($cache);
+
+        Registry::getClassLoadCheck()->getCache()?->clear();
 
         if (!$this->option('without-summary')) {
             $this->call('upmind:provision:summary');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Upmind\ProvisionBase\Registry\Data;
 
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
 use Upmind\ProvisionBase\Registry\Data\Contract\ProviderRegisterInterface;
 use Upmind\ProvisionBase\Registry\Metadata\Effect;
@@ -77,8 +78,15 @@ class FunctionRegister implements RegisterInterface
      */
     public function enumerateData(): void
     {
-        $this->getParameter()->enumerateData();
-        $this->getReturn()->enumerateData();
+        $name = $this->getName();
+        $problems = [
+            ...RegistryError::problemsOf(fn () => $this->getParameter()->enumerateData(), $name . '() parameter'),
+            ...RegistryError::problemsOf(fn () => $this->getReturn()->enumerateData(), $name . '() return'),
+        ];
+
+        if ($problems !== []) {
+            throw RegistryError::forProblems($problems);
+        }
     }
 
     /**

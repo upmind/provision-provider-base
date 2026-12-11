@@ -6,16 +6,53 @@ namespace Upmind\ProvisionBase\Registry;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
+use Throwable;
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Registry\Data\BufferedRegister;
 use Upmind\ProvisionBase\Registry\Data\CategoryRegister;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
 use Upmind\ProvisionBase\Registry\Data\Contract\ProviderRegisterInterface;
+use Upmind\ProvisionBase\Registry\Data\FailedBind;
 
 /**
  * Registry of available provision categories, providers and functions.
  */
 class Registry
 {
+    /**
+     * The environment variable that says what a bind error does. The value
+     * `skip` logs the problems and does not register the class. Each other
+     * value throws.
+     */
+    public const BIND_ERRORS_VARIABLE = 'PROVISION_BIND_ERRORS';
+
+    public const BIND_ERRORS_SKIP = 'skip';
+
+    /**
+     * Logger for bind problems and warnings, if any.
+     */
+    protected static ?LoggerInterface $logger = null;
+
+    /**
+     * Check of each class in a child process, for the skip mode.
+     */
+    protected static ?ClassLoadCheck $classLoadCheck = null;
+
+    /**
+     * The bind that is in progress, if any.
+     */
+    protected static ?FailedBind $bindInProgress = null;
+
+    protected static bool $hintsAtShutdown = false;
+
+    /**
+     * Categories and providers that the registry did not register.
+     *
+     * @var list<FailedBind>
+     */
+    protected $skipped = [];
+
     /**
      * Registered Categories.
      *
@@ -77,6 +114,56 @@ class Registry
     }
 
     /**
+     * Set the logger for bind problems and warnings.
+     */
+    public static function setLogger(?LoggerInterface $logger): void
+    {
+        self::$logger = $logger;
+    }
+
+    public static function getLogger(): ?LoggerInterface
+    {
+        return self::$logger;
+    }
+
+    /**
+     * Determine whether a bind error skips the class. The default is to throw.
+     */
+    public static function skipsBindErrors(): bool
+    {
+        $value = $_SERVER[self::BIND_ERRORS_VARIABLE]
+            ?? $_ENV[self::BIND_ERRORS_VARIABLE]
+            ?? getenv(self::BIND_ERRORS_VARIABLE);
+
+        return $value === self::BIND_ERRORS_SKIP;
+    }
+
+    /**
+     * Get the check that loads each class of a bind in a child process. The
+     * registry uses it only when a bind error skips the class.
+     */
+    public static function getClassLoadCheck(): ClassLoadCheck
+    {
+        return self::$classLoadCheck ??= new ClassLoadCheck();
+    }
+
+    public static function setClassLoadCheck(?ClassLoadCheck $check): void
+    {
+        self::$classLoadCheck = $check;
+    }
+
+    /**
+     * Get the categories and providers that the registry skipped because of
+     * a bind error.
+     *
+     * @return list<FailedBind>
+     */
+    public function getSkippedBinds(): array
+    {
+        return $this->skipped;
+    }
+
+    /**
      * Determine whether or not the registry was cached.
      */
     public function wasCached(): bool
@@ -91,6 +178,8 @@ class Registry
      * @param string $identifier Unique category identifier
      * @param string $class Fully-namespaced category class
      *
+     * @throws RegistryError If the category has a problem
+     *
      * @return CategoryRegisterInterface|null Registered category, if successful
      */
     public function registerCategory(string $identifier, string $class): ?CategoryRegisterInterface
@@ -100,15 +189,32 @@ class Registry
             return null;
         }
 
-        if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
-            throw new InvalidArgumentException(
-                sprintf('Provision category %s already registered in the application', $identifier)
-            );
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
+
+        try {
+            self::startBind(new FailedBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, []));
+            $check?->watch();
+
+            if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
+                throw new InvalidArgumentException(
+                    sprintf('Provision category %s already registered in the application', $identifier)
+                );
+            }
+
+            // The check of the class and its data sets is part of the bind.
+            $category = new CategoryRegister($identifier, $class);
+            $category->enumerateData();
+        } catch (Throwable $e) {
+            return $this->failBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, $e);
+        } finally {
+            $check?->unwatch();
+            self::$bindInProgress = null;
         }
 
         $this->dataEnumerated = false;
 
-        $this->getCategories()->push($category = new CategoryRegister($identifier, $class));
+        $this->getCategories()->push($category);
+
         return $category;
     }
 
@@ -120,6 +226,8 @@ class Registry
      * @param string $identifier Unique provider identifier
      * @param string $class Fully-namespaced provider class
      *
+     * @throws RegistryError If the provider has a problem
+     *
      * @return ProviderRegisterInterface|null Registered provider, if successful
      */
     public function registerProvider($category, string $identifier, string $class): ?ProviderRegisterInterface
@@ -129,27 +237,187 @@ class Registry
             return null;
         }
 
-        if (!$this->hasCategory($category)) {
-            throw new InvalidArgumentException(
-                sprintf('Provision category %s is not yet registered in the application', (string)$category)
-            );
-        }
+        $categoryName = $category instanceof CategoryRegisterInterface
+            ? $category->getIdentifier()
+            : (string) $category;
 
-        $category = $this->getCategory($category);
+        $check = self::skipsBindErrors() ? self::getClassLoadCheck() : null;
 
-        if ($category->hasProvider($identifier) || $category->hasProvider($class)) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    'Provision category %s already has provider %s registered',
-                    $category->getIdentifier(),
-                    $identifier
-                )
-            );
+        try {
+            self::startBind(new FailedBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, []));
+            $check?->watch();
+
+            if (!$this->hasCategory($category)) {
+                throw new InvalidArgumentException(sprintf(
+                    $this->skippedCategory($categoryName)
+                        ? 'Provision category %s has a bind error'
+                        : 'Provision category %s is not yet registered in the application',
+                    $categoryName
+                ));
+            }
+
+            $category = $this->getCategory($category);
+            $categoryName = $category->getIdentifier();
+
+            if ($category->hasProvider($identifier) || $category->hasProvider($class)) {
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Provision category %s already has provider %s registered',
+                        $category->getIdentifier(),
+                        $identifier
+                    )
+                );
+            }
+
+            $provider = $category->addProvider($identifier, $class);
+
+            // The check of the class and its data sets is part of the bind.
+            try {
+                $provider->enumerateData();
+            } catch (Throwable $e) {
+                $category->removeProvider($provider);
+
+                throw $e;
+            }
+        } catch (Throwable $e) {
+            return $this->failBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, $e);
+        } finally {
+            $check?->unwatch();
+            self::$bindInProgress = null;
         }
 
         $this->dataEnumerated = false;
 
-        return $category->addProvider($identifier, $class);
+        return $provider;
+    }
+
+    /**
+     * Record the bind in progress. PHP code cannot catch a fatal error, but a
+     * shutdown function can say which bind had it.
+     */
+    protected static function startBind(FailedBind $bind): void
+    {
+        self::$bindInProgress = $bind;
+
+        if (!self::$hintsAtShutdown) {
+            self::$hintsAtShutdown = true;
+
+            register_shutdown_function(static function (): void {
+                self::reportFatalBindError();
+            });
+        }
+    }
+
+    /**
+     * If a fatal error ended the process during a bind, log the bind and how
+     * to continue. In a console, also print it to the error output.
+     */
+    protected static function reportFatalBindError(): void
+    {
+        $bind = self::$bindInProgress;
+
+        if ($bind === null) {
+            return;
+        }
+
+        // An error here must not stop the other shutdown functions.
+        try {
+            $error = error_get_last();
+
+            if ($error === null || !in_array($error['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_PARSE], true)) {
+                return;
+            }
+
+            if (!self::skipsBindErrors()) {
+                $advice = sprintf(
+                    'To start without the broken classes and list them, run: %s=%s php artisan upmind:provision:summary',
+                    self::BIND_ERRORS_VARIABLE,
+                    self::BIND_ERRORS_SKIP
+                );
+            } elseif (($reason = self::getClassLoadCheck()->getUnavailableReason()) !== null) {
+                $advice = sprintf('The registry cannot check classes in a child process: %s.', $reason);
+            } else {
+                $advice = 'The check of the class in a child process did not find this error.'
+                    . ' Correct the class or remove the bind.';
+            }
+
+            if (in_array(PHP_SAPI, ['cli', 'phpdbg'], true) && defined('STDERR')) {
+                fwrite(STDERR, sprintf(
+                    "\nProvision %s (%s): PHP ended the process during this bind.\n%s\n",
+                    $bind->name(),
+                    $bind->class,
+                    $advice
+                ));
+            }
+
+            self::$logger?->error(
+                sprintf(
+                    'Provision %s: PHP ended the process during this bind: %s. %s',
+                    $bind->name(),
+                    rtrim($error['message'], '.'),
+                    $advice
+                ),
+                [
+                    'type' => $bind->type,
+                    'identifier' => $bind->identifier,
+                    'category' => $bind->category,
+                    'class' => $bind->class,
+                    'skipped' => false,
+                ]
+            );
+        } catch (Throwable) {
+            // The hint is not worth a second error.
+        }
+    }
+
+    /**
+     * Log the problems of a bind. Then throw, or skip the bind if the
+     * environment says so.
+     *
+     * @throws RegistryError
+     *
+     * @return null
+     */
+    protected function failBind(string $type, string $identifier, string $class, ?string $category, Throwable $cause)
+    {
+        $problems = $cause instanceof RegistryError ? $cause->getProblems() : [$cause->getMessage()];
+        $bind = new FailedBind($type, $identifier, $class, $category, $problems);
+        $skip = self::skipsBindErrors();
+
+        foreach ($problems as $problem) {
+            self::$logger?->error(sprintf('Provision %s: %s', $bind->name(), $problem), [
+                'type' => $type,
+                'identifier' => $identifier,
+                'category' => $category,
+                'class' => $class,
+                'skipped' => $skip,
+            ]);
+        }
+
+        if (!$skip) {
+            throw RegistryError::forBind($bind, $cause);
+        }
+
+        $this->skipped[] = $bind;
+
+        return null;
+    }
+
+    /**
+     * Determine whether the registry skipped the given category.
+     */
+    protected function skippedCategory(string $category): bool
+    {
+        foreach ($this->skipped as $bind) {
+            if (
+                $bind->type === FailedBind::TYPE_CATEGORY
+                && in_array($category, [$bind->identifier, $bind->class], true)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -277,6 +545,7 @@ class Registry
     {
         $this->wasCached = false;
         $this->categories = null;
+        $this->skipped = [];
 
         $this->getBuffer()
             ->each(function (BufferedRegister $buffer) {
@@ -296,6 +565,7 @@ class Registry
 
         return [
             'categories',
+            'skipped',
         ];
     }
 
@@ -309,6 +579,7 @@ class Registry
         $return = [
             'categories' => $this->categories ? $this->categories->all() : null,
             'cached' => $this->wasCached,
+            'skipped' => $this->skipped,
         ];
 
         if ($this->wasCached) {

@@ -52,6 +52,11 @@ interface CategoryRegisterInterface extends RegisterInterface
     public function addProvider(string $identifier, string $class): ProviderRegisterInterface;
 
     /**
+     * Remove the given provider from this category.
+     */
+    public function removeProvider(ProviderRegisterInterface $provider): void;
+
+    /**
      * Determine whether this category has the given provider.
      *
      * @param string|ProviderRegisterInterface $provider Provider identifier, class or register instance
