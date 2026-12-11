@@ -261,7 +261,7 @@ final class Schema
             $presence[] = 'required';
         }
 
-        $typeRules = self::TYPE_RULES[$typeName] ?? null;
+        $typeRules = $typeName === null ? null : self::TYPE_RULES[$typeName] ?? null;
         if ($typeRules === null || array_intersect($typeRules, $names)) {
             return [...$presence, ...$rules];
         }
