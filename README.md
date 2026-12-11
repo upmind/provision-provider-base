@@ -20,6 +20,7 @@ sub-dependency of a provision category/provider library such as
       - [Example Category](#example-category)
   - [Providers](#create-a-provider)
       - [Example Provider](#example-provider)
+  - [Function Metadata](#function-metadata)
   - [Provision Registry](#registering-categories-and-providers)
       - [Example Service Provider](#example-service-provider)
       - [Using the Provision Registry](#using-the-provision-registry)
@@ -28,6 +29,7 @@ sub-dependency of a provision category/provider library such as
 - [Data Sets](#data-sets)
   - [Example Parameter Data Set](#example-parameter-data-set)
   - [Example Return Data Set](#example-return-data-set)
+  - [Example Configuration Data Set](#example-configuration-data-set)
 - [Changelog](#changelog)
 - [Contributing](#contributing)
 - [Credits](#credits)
@@ -91,33 +93,56 @@ class, if parameters or return values are needed for any given function.
 
 declare(strict_types=1);
 
-namespace Upmind\ProvisionExample\Category\HelloWorld;
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription;
 
 use Upmind\ProvisionBase\Provider\BaseCategory;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
-use Upmind\ProvisionExample\Category\HelloWorld\Data\Greeting;
-use Upmind\ProvisionExample\Category\HelloWorld\Data\PersonData;
+use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionBase\Registry\Metadata\Effect;
+use Upmind\ProvisionBase\Registry\Metadata\Lifecycle;
+use Upmind\ProvisionBase\Registry\Metadata\ProvisionFunction;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\SubscribeParams;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\Subscription;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\SubscriptionId;
 
 /**
- * A simple category for 'Hello World' provider implementations. All Providers
- * of this Category must implement the 'greeting' function, using the single
- * parameter 'name'.
+ * A category for coffee subscriptions. Each provider is a coffee roaster.
  */
-abstract class HelloWorldCategory extends BaseCategory
+abstract class CoffeeSubscriptionCategory extends BaseCategory
 {
     public static function aboutCategory(): AboutData
     {
         return AboutData::create()
-            ->setName('Hello World')
-            ->setDescription('A demonstration category that doesn\'t actually do anything');
+            ->setName('Coffee Subscription')
+            ->setDescription('Regular deliveries of coffee from a roaster');
     }
 
-    /**
-     * Greet the user by name.
-     */
-    abstract public function greeting(PersonData $person): Greeting;
+    #[ProvisionFunction(
+        effect: Effect::Write,
+        lifecycle: Lifecycle::Setup,
+        description: 'Start a subscription for a new order.',
+    )]
+    abstract public function subscribe(SubscribeParams $params): Subscription;
+
+    #[ProvisionFunction(
+        effect: Effect::Write,
+        lifecycle: Lifecycle::Suspend,
+        description: 'Stop the deliveries until the subscription resumes.',
+    )]
+    abstract public function pause(SubscriptionId $params): Subscription;
+
+    #[ProvisionFunction(
+        effect: Effect::Destructive,
+        lifecycle: Lifecycle::Terminate,
+        label: 'Cancel subscription',
+    )]
+    abstract public function cancel(SubscriptionId $params): ResultData;
 }
 ```
+
+The `ProvisionFunction` attribute describes each function. See
+[Function Metadata](#function-metadata). The data sets are in
+[Data Sets](#data-sets).
 
 ### Create a Provider
 
@@ -149,90 +174,73 @@ implementing [ProviderInterface::aboutProvider()](./src/Provider/Contract/Provid
 
 declare(strict_types=1);
 
-namespace Upmind\ProvisionExample\Category\HelloWorld;
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription;
 
 use Upmind\ProvisionBase\Provider\Contract\ProviderInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
-use Upmind\ProvisionExample\Category\HelloWorld\Data\FooConfiguration;
-use Upmind\ProvisionExample\Category\HelloWorld\Data\PersonData;
-use Upmind\ProvisionExample\Category\HelloWorld\Data\Greeting;
+use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\SubscribeParams;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\Subscription;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\Data\SubscriptionId;
 
 /**
- * This HelloWorld Provider 'Foo' provides its own implementation of the
- * 'greeting' provision function.
+ * The roaster 'Foo'. It supports each function of the category.
  */
-class ProviderFoo extends HelloWorldCategory implements ProviderInterface
+class RoasterFoo extends CoffeeSubscriptionCategory implements ProviderInterface
 {
     /**
-     * @var FooConfiguration
+     * A provider receives its configuration in its constructor.
      */
-    protected $configuration;
-
-    /**
-     * Providers always receive their configuration passed to their constructor.
-     *
-     * @param array $configuration
-     */
-    public function __construct(FooConfiguration $configuration)
+    public function __construct(protected FooConfiguration $configuration)
     {
-        $this->configuration = $configuration;
     }
 
     public static function aboutProvider(): AboutData
     {
         return AboutData::create()
-            ->setName('Hello Foo')
-            ->setDescription('A demonstration of a provision function success case');
+            ->setName('Roaster Foo')
+            ->setDescription('A roaster that sends whole bean and ground coffee');
     }
 
-    public function greeting(PersonData $person): Greeting
+    public function subscribe(SubscribeParams $params): Subscription
     {
-        $apiKey = $this->configuration->api_key;
-        $apiSecret = $this->configuration->api_secret;
+        if ($params->decaf) {
+            $this->errorResult('This roaster has no decaffeinated coffee');
+        }
 
-        // $this->authenticateWithSomeApi($api_key, $api_secret);
-        // do something with configuration data
+        // Send the order to the API of the roaster, with $this->configuration->api_key.
 
-        return Greeting::create()
-            ->setMessage('Greeting generated successfully')
-            ->setSentence(sprintf('Hello %s! From your friend, Foo.', $person->name));
+        return Subscription::create()
+            ->setMessage('Subscription started')
+            ->setSubscriptionId('SUB-1001')
+            ->setStatus('active');
+    }
+
+    public function pause(SubscriptionId $params): Subscription
+    {
+        return Subscription::create()
+            ->setMessage('Subscription paused')
+            ->setSubscriptionId($params->subscription_id)
+            ->setStatus('paused');
+    }
+
+    public function cancel(SubscriptionId $params): ResultData
+    {
+        return ResultData::create()->setMessage('Subscription cancelled');
     }
 }
 ```
+
+`errorResult()` stops the function and gives an error result with the message.
 
 ### Function Metadata
 
-A category can describe each provision function with the
-[ProvisionFunction](./src/Registry/Metadata/ProvisionFunction.php) attribute.
-The registry reads it. An application can use it to suggest defaults, e.g.,
-which function to run when an order activates, or who can run a function.
-
-```php
-<?php
-
-use Upmind\ProvisionBase\Registry\Metadata\Effect;
-use Upmind\ProvisionBase\Registry\Metadata\Lifecycle;
-use Upmind\ProvisionBase\Registry\Metadata\ProvisionFunction;
-
-abstract class Category extends BaseCategory
-{
-    #[ProvisionFunction(
-        effect: Effect::Write,
-        lifecycle: Lifecycle::Setup,
-        description: 'Create a hosting account for a new order.',
-    )]
-    abstract public function create(CreateParams $params): AccountInfo;
-
-    #[ProvisionFunction(
-        effect: Effect::Read,
-        label: 'Get account information',
-    )]
-    abstract public function getInfo(AccountUsername $params): AccountInfo;
-
-    #[ProvisionFunction(effect: Effect::Destructive, lifecycle: Lifecycle::Terminate)]
-    abstract public function terminate(AccountUsername $params): EmptyResult;
-}
-```
+A category describes each provision function with the
+[ProvisionFunction](./src/Registry/Metadata/ProvisionFunction.php) attribute,
+as the [example category](#example-category) does. The registry reads it. An
+application can use it to suggest defaults, e.g., which function to run when
+an order activates, or who can run a function.
 
 | Argument | Values | Meaning |
 |---|---|---|
@@ -251,10 +259,13 @@ method.
 
 use Upmind\ProvisionBase\Registry\Metadata\Unsupported;
 
-class Provider extends Category implements ProviderInterface
+/**
+ * The roaster 'Bar'. It cannot pause a subscription.
+ */
+class RoasterBar extends CoffeeSubscriptionCategory implements ProviderInterface
 {
-    #[Unsupported('This platform has no reseller accounts.')]
-    public function grantReseller(GrantResellerParams $params): ResellerPrivileges
+    #[Unsupported('This roaster cannot pause a subscription.')]
+    public function pause(SubscriptionId $params): Subscription
     {
         $this->errorResult('Operation not supported');
     }
@@ -266,18 +277,20 @@ Read the metadata from the registry:
 ```php
 <?php
 
-$category = Upmind\ProvisionBase\Registry\Registry::getInstance()->getCategory('shared-hosting');
+$category = Upmind\ProvisionBase\Registry\Registry::getInstance()->getCategory('coffee-subscription');
 
-$function = $category->getFunction('create');
-$function->getLabel();       // => 'Create'
-$function->getDescription(); // => 'Create a hosting account for a new order.'
+$function = $category->getFunction('subscribe');
+$function->getLabel();       // => 'Subscribe'
+$function->getDescription(); // => 'Start a subscription for a new order.'
 $function->getEffect();      // => Effect::Write
 $function->getLifecycle();   // => Lifecycle::Setup
 
-$provider = $category->getProvider('example');
-$provider->supportsFunction('grantReseller'); // => false
+$category->getFunction('cancel')->getLabel(); // => 'Cancel subscription'
+
+$provider = $category->getProvider('bar');
+$provider->supportsFunction('pause'); // => false
 $provider->getUnsupportedFunctions();
-// => ['grantReseller' => 'This platform has no reseller accounts.']
+// => ['pause' => 'This roaster cannot pause a subscription.']
 ```
 
 ### Registering Categories and Providers
@@ -298,24 +311,24 @@ argument of bindProvider().
 
 declare(strict_types=1);
 
-namespace Upmind\ProvisionExample\Category\HelloWorld\Laravel;
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription\Laravel;
 
 use Upmind\ProvisionBase\Laravel\ProvisionServiceProvider;
-use Upmind\ProvisionExample\Category\HelloWorld\HelloWorldCategory;
-use Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo;
-use Upmind\ProvisionExample\Category\HelloWorld\ProviderBar;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\CoffeeSubscriptionCategory;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterBar;
+use Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo;
 
 class ServiceProvider extends ProvisionServiceProvider
 {
     /**
-     * Bind the HelloWorld Category and its Providers.
+     * Bind the coffee subscription category and its providers.
      */
     public function boot()
     {
-        $this->bindCategory('hello-world', HelloWorldCategory::class);
+        $this->bindCategory('coffee-subscription', CoffeeSubscriptionCategory::class);
 
-        $this->bindProvider('hello-world', 'foo', ProviderFoo::class);
-        $this->bindProvider('hello-world', 'bar', ProviderBar::class);
+        $this->bindProvider('coffee-subscription', 'foo', RoasterFoo::class);
+        $this->bindProvider('coffee-subscription', 'bar', RoasterBar::class);
     }
 }
 ```
@@ -326,70 +339,59 @@ The provision [Registry](./src/Registry/Registry.php) uses reflection to inspect
 and verify each category and provider registration, enumerate their AboutData
 and available provision functions and respective data sets and validation rules.
 
-Using the above HelloWorld category example, the below code snippet shows how
-to obtain the validation rules of the "greeting" function's parameter and return
-data sets:
+For the example category above, this code gets the validation rules of the
+parameter and return data sets of the `subscribe` function:
 
 ```php
 <?php
 
 $registry = Upmind\ProvisionBase\Registry\Registry::getInstance();
 
-$greetingRegister = $registry->getCategory('hello-world')
-    ->getFunction('greeting');
+$subscribe = $registry->getCategory('coffee-subscription')
+    ->getFunction('subscribe');
 // => Instance of Upmind\ProvisionBase\Registry\Data\FunctionRegister
 
-$parameterRules = $greetingRegister->getParameter()
+$parameterRules = $subscribe->getParameter()
     ->getRules()
     ->expand();
 // => Array of portable laravel validation rules:
 // [
-//     'name' => [
-//         'required',
-//         'string'
-//     ]
+//     'bag_grams' => ['required', 'integer', 'min:100', 'max:1000'],
+//     'grind' => ['required', 'string', 'in:whole,espresso,filter'],
+//     'frequency' => ['required', 'string', 'in:weekly,monthly'],
+//     'decaf' => ['nullable', 'boolean'],
 // ]
 
-$returnRules = $greetingRegister->getReturn()
+$returnRules = $subscribe->getReturn()
     ->getRules()
     ->expand();
 // => Array of portable laravel validation rules:
 // [
-//     'sentence' => [
-//         'required',
-//         'string'
-//     ]
+//     'subscription_id' => ['required', 'string'],
+//     'status' => ['required', 'string', 'in:active,paused'],
 // ]
 ```
 
-Using the above Foo provider example, the below code snippet shows how to obtain
-the validation rules of the provider's constructor data set:
+For the example provider above, this code gets the validation rules of the
+configuration data set:
 
 ```php
 <?php
 
-use Upmind\ProvisionBase\Registry\Registry;
-
 $registry = Upmind\ProvisionBase\Registry\Registry::getInstance();
 
-$fooRegister = $registry->getCategory('hello-world')
+$foo = $registry->getCategory('coffee-subscription')
     ->getProvider('foo');
 // => Instance of Upmind\ProvisionBase\Registry\Data\ProviderRegister
 
-$fooConfigurationRules = $fooRegister->getConstructor()
+$configurationRules = $foo->getConstructor()
     ->getParameter()
     ->getRules()
     ->expand();
 // => Array of portable laravel validation rules:
 // [
-//     'api_key' => [
-//         'required',
-//         'string'
-//     ],
-//     'api_secret' => [
-//         'required',
-//         'string'
-//     ]
+//     'api_key' => ['required', 'string'],
+//     'sandbox' => ['nullable', 'boolean'],
 // ]
 ```
 
@@ -504,7 +506,7 @@ A [Factory](./src/ProviderFactory.php) is available to create a [Provider](./src
 instance wrapper, which can then create a [ProviderJob](./src/ProviderJob.php)
 object which encapsulates the execution of a provision function.
 
-See the below example for the Foo provider:
+See the below example for the Roaster Foo provider:
 
 ```php
 <?php
@@ -512,28 +514,32 @@ See the below example for the Foo provider:
 use Upmind\ProvisionBase\ProviderFactory;
 use Upmind\ProvisionBase\Registry\Registry;
 
-$fooConfiguration = [
-    'api_key' => 'foo api key here',
-    'api_secret' => 'foo api secret here',
-];
+// $disk is an Illuminate\Contracts\Filesystem\Filesystem.
+// $logger is a Psr\Log\LoggerInterface.
+$factory = new ProviderFactory(Registry::getInstance(), $disk, $logger);
 
-$factory = new ProviderFactory(Registry::getInstance());
-$foo = $factory->create('hello-world', 'foo', $fooConfiguration);
+$foo = $factory->create('coffee-subscription', 'foo', [
+    'api_key' => 'foo api key here',
+]);
 // => Instance of Upmind\ProvisionBase\Provider
 
-$greetingParameters = [
-    'name' => 'Harry',
-];
-$greeting = $foo->makeJob('greeting', $greetingParameters);
+$job = $foo->makeJob('subscribe', [
+    'bag_grams' => 250,
+    'grind' => 'espresso',
+    'frequency' => 'monthly',
+]);
 // => Instance of Upmind\ProvisionBase\ProviderJob
 
-$greetingResult = $greeting->execute();
+$result = $job->execute();
 // => Instance of Upmind\ProvisionBase\Result\Result
 
-$data = $greetingResult->getData();
-// Greeting result data:
-// [
-//     'sentence' => 'Hello Harry! From your friend, Foo.'
+$result->getMessage();
+// => 'Subscription started'
+
+$result->getData();
+// => [
+//     'subscription_id' => 'SUB-1001',
+//     'status' => 'active',
 // ]
 ```
 
@@ -551,8 +557,8 @@ factory normalises the values and formats exceptions for debug data:
 
 use Upmind\ProvisionBase\Result\ResultFactory;
 
-$result = ResultFactory::ok('Greeting created', ['sentence' => 'Hello Harry!']);
-$result = ResultFactory::error('Greeting failed', errorId: 'error-id');
+$result = ResultFactory::ok('Subscription started', ['subscription_id' => 'SUB-1001']);
+$result = ResultFactory::error('Subscription failed', errorId: 'error-id');
 $result = ResultFactory::fromException($exception);
 $result = ResultFactory::fromJson($json);
 ```
@@ -587,34 +593,60 @@ and ProviderJob validate each data set before the provider receives it.
 
 declare(strict_types=1);
 
-namespace Upmind\ProvisionExample\Category\HelloWorld\Data;
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription\Data;
 
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
+use Upmind\ProvisionBase\Provider\DataSet\Option;
 use Upmind\ProvisionBase\Provider\DataSet\Validate;
 use Upmind\ProvisionBase\Registry\Metadata\DataSetInfo;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
-#[DataSetInfo(description: 'The person to greet.')]
-class PersonData extends DataSet
+#[DataSetInfo(description: 'The coffee to deliver, and how often.')]
+class SubscribeParams extends DataSet
 {
-    #[Field(description: 'Name of the person.')]
-    #[Validate('max:50')]
-    public protected(set) string $name;
+    #[Field(label: 'Bag size', description: 'Weight of each bag, in grams.')]
+    #[Validate('min:100', 'max:1000')]
+    public protected(set) int $bag_grams;
 
-    #[Field(label: 'Formal greeting', description: 'Use a formal greeting.')]
-    public protected(set) ?bool $formal;
+    #[Field(description: 'How the roaster grinds the beans.')]
+    #[FieldOptions(
+        new Option('whole', 'Whole bean'),
+        new Option('espresso', 'Espresso'),
+        new Option('filter', 'Filter'),
+    )]
+    public protected(set) string $grind;
+
+    #[Field(description: 'How often the roaster sends a bag.')]
+    #[FieldOptions('weekly', 'monthly')]
+    public protected(set) string $frequency;
+
+    #[Field(description: 'Send decaffeinated coffee.')]
+    public protected(set) ?bool $decaf;
 }
 ```
 
-The rules of `name` are `required`, `string` and `max:50`. The rules of
-`formal` are `nullable` and `boolean`.
+The rules of `bag_grams` are `required`, `integer`, `min:100` and `max:1000`.
+The rules of `grind` are `required`, `string` and `in:whole,espresso,filter`.
+The rules of `decaf` are `nullable` and `boolean`.
 
 Declare each property as `public protected(set)`. Code can read a property. An
-assignment to a property throws an `Error`. A label is optional:
-`package_name` gives "Package name".
+assignment to a property throws an `Error`. A label is optional: with no
+label, `bag_grams` gives "Bag grams".
 
 A plain `public` property also works. An IDE and static analysis then do not
 report an assignment from outside the class.
+
+`identifier: true` marks a value that identifies the service, e.g., in the
+parameters of the `pause` and `cancel` functions:
+
+```php
+class SubscriptionId extends DataSet
+{
+    #[Field(description: 'ID of the subscription at the roaster.', identifier: true)]
+    public protected(set) string $subscription_id;
+}
+```
 
 ### Types and Rules
 
@@ -792,7 +824,7 @@ class RegisterParams extends DataSet
 For the return data of a provision function, extend
 [ResultData](./src/Provider/DataSet/ResultData.php). It can also set the
 success message and debug data of the [Result](./src/Result/Result.php), as
-the Foo provider [above](#example-provider) does.
+the Roaster Foo provider [above](#example-provider) does.
 
 A class sets its own values with `setValue()`. The data set validates again on
 the next read.
@@ -804,22 +836,66 @@ the next read.
 
 declare(strict_types=1);
 
-namespace Upmind\ProvisionExample\Category\HelloWorld\Data;
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription\Data;
 
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
+use Upmind\ProvisionBase\Registry\Metadata\DataSetInfo;
 use Upmind\ProvisionBase\Registry\Metadata\Field;
 
-class Greeting extends ResultData
+#[DataSetInfo(description: 'The current state of a subscription.')]
+class Subscription extends ResultData
 {
-    #[Field(description: 'The greeting sentence.')]
-    public protected(set) string $sentence;
+    #[Field(description: 'ID of the subscription at the roaster.', identifier: true)]
+    public protected(set) string $subscription_id;
 
-    public function setSentence(string $sentence): static
+    #[FieldOptions('active', 'paused')]
+    public protected(set) string $status;
+
+    public function setSubscriptionId(string $subscriptionId): static
     {
-        $this->setValue('sentence', $sentence);
+        $this->setValue('subscription_id', $subscriptionId);
 
         return $this;
     }
+
+    public function setStatus(string $status): static
+    {
+        $this->setValue('status', $status);
+
+        return $this;
+    }
+}
+```
+
+A function with no return values can return `ResultData` itself, as `cancel`
+does.
+
+### Configuration Data Sets
+
+A provider declares its configuration as the data set of its constructor.
+[ProviderFactory](./src/ProviderFactory.php) validates the configuration
+before it creates the provider.
+
+##### Example Configuration Data Set
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Upmind\ProvisionExample\Category\CoffeeSubscription\Data;
+
+use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Registry\Metadata\Field;
+
+class FooConfiguration extends DataSet
+{
+    #[Field(label: 'API key', description: 'API key of the account at the roaster.')]
+    public protected(set) string $api_key;
+
+    #[Field(description: 'Use the test environment of the roaster.')]
+    public protected(set) ?bool $sandbox;
 }
 ```
 
@@ -835,14 +911,14 @@ properties gives its converted values.
 <?php
 
 /**
- * @property-read string $name Name of the person
+ * @property-read string $subscription_id ID of the subscription at the roaster
  */
-class PersonData extends DataSet
+class SubscriptionId extends DataSet
 {
     public static function rules(): Rules
     {
         return new Rules([
-            'name' => ['required', 'string'],
+            'subscription_id' => ['required', 'string'],
         ]);
     }
 }
