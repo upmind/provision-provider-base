@@ -347,7 +347,7 @@ Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\
 To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
 ```
 
-To see every bind error of an application that does not start, run:
+To start without the broken classes and list them, run:
 
 ```bash
 PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
