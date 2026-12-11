@@ -65,11 +65,16 @@ class DataSetMetadataTest extends TestCase
         $this->assertSame('Username', $username->getLabel());
         $this->assertSame('Username of the account.', $username->getDescription());
         $this->assertTrue($username->isIdentifier());
+        $this->assertFalse($username->isSensitive());
 
         $domain = $register->getField('domain');
         $this->assertSame('Primary domain', $domain->getLabel());
         $this->assertNull($domain->getDescription());
         $this->assertFalse($domain->isIdentifier());
+
+        $customerId = $register->getField('customer_id');
+        $this->assertTrue($customerId->isSensitive());
+        $this->assertFalse($customerId->isIdentifier());
     }
 
     public function testPropertyNameGivesTheDefaultFieldLabel(): void
@@ -211,6 +216,7 @@ class DataSetMetadataTest extends TestCase
 
         $this->assertSame('Account information', $register->getLabel());
         $this->assertTrue($register->getField('username')->isIdentifier());
+        $this->assertTrue($register->getField('customer_id')->isSensitive());
     }
 
     public function testOptionsAndRulesSurviveSerialization(): void

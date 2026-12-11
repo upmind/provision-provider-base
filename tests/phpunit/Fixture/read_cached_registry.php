@@ -48,9 +48,10 @@ $readDataSet = static function (DataSetRegister $dataSet) use (&$calls): array {
             'label' => $field->getLabel(),
             'description' => $field->getDescription(),
             'identifier' => $field->isIdentifier(),
+            'sensitive' => $field->isSensitive(),
             'options' => $field->getOptions(),
         ];
-        $calls += 4;
+        $calls += 5;
     }
 
     $calls += 5;

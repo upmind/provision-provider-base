@@ -75,6 +75,14 @@ final class FieldRegister
         return $this->metadata?->identifier ?? false;
     }
 
+    /**
+     * Determine whether the value is sensitive, e.g., a password, key or auth code.
+     */
+    public function isSensitive(): bool
+    {
+        return $this->metadata?->sensitive ?? false;
+    }
+
     public function __toString()
     {
         return $this->name;

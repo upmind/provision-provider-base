@@ -88,6 +88,8 @@ class CachedRegistryTest extends TestCase
         $this->assertSame('Account information', $return['label']);
         $this->assertSame('Primary domain', $return['fields']['domain']['label']);
         $this->assertTrue($return['fields']['username']['identifier']);
+        $this->assertFalse($return['fields']['username']['sensitive']);
+        $this->assertTrue($return['fields']['customer_id']['sensitive']);
         $this->assertSame(
             [['value' => 'monthly', 'label' => 'Monthly'], ['value' => '4wd', 'label' => '4-Wheel Drive']],
             $parameter['fields']['plan']['options']

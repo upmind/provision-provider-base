@@ -577,7 +577,7 @@ attributes give the rest:
 | [Validate](./src/Provider/DataSet/Validate.php) | Property | The validation rules that the type does not give. |
 | [ValidateEach](./src/Provider/DataSet/ValidateEach.php) | Array property | The rules of each item, or the data set class of each item. |
 | [FieldOptions](./src/Provider/DataSet/FieldOptions.php) | Property | The values that the field accepts, with a label for each value. |
-| [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. |
+| [Field](./src/Registry/Metadata/Field.php) | Property | Label and description of the field. `identifier: true` marks a value that identifies the service. `sensitive: true` marks a sensitive value. |
 | [DataSetInfo](./src/Registry/Metadata/DataSetInfo.php) | Class | Label and description of the data set. |
 
 A data set validates its data before it gives a value. If the data is invalid,
@@ -647,6 +647,11 @@ class SubscriptionId extends DataSet
     public protected(set) string $subscription_id;
 }
 ```
+
+`sensitive: true` marks a sensitive value, e.g., a password, key or auth
+code, as `api_key` in the
+[example configuration](#example-configuration-data-set) does. An application
+can use it to mask the value.
 
 ### Types and Rules
 
@@ -891,7 +896,7 @@ use Upmind\ProvisionBase\Registry\Metadata\Field;
 
 class FooConfiguration extends DataSet
 {
-    #[Field(label: 'API key', description: 'API key of the account at the roaster.')]
+    #[Field(label: 'API key', description: 'API key of the account at the roaster.', sensitive: true)]
     public protected(set) string $api_key;
 
     #[Field(description: 'Use the test environment of the roaster.')]

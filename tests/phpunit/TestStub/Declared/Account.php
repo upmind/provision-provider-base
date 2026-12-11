@@ -36,6 +36,7 @@ class Account extends DataSet
     #[Validate('nullable', 'numeric')]
     public protected(set) ?float $disk_gb;
 
+    #[Field(sensitive: true)]
     #[Validate('nullable')]
     public protected(set) string|int|null $customer_id;
 

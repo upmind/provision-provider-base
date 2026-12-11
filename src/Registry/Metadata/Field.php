@@ -17,11 +17,13 @@ final class Field
      * @param string|null $description What the value is, as plain text
      * @param bool $identifier True if the value identifies the service. An application
      *                         stores the value and sends it in later function calls
+     * @param bool $sensitive True if the value is sensitive, e.g., a password, key or auth code
      */
     public function __construct(
         public readonly ?string $label = null,
         public readonly ?string $description = null,
         public readonly bool $identifier = false,
+        public readonly bool $sensitive = false,
     ) {
     }
 }
