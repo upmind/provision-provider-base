@@ -69,6 +69,14 @@ class ClassLoadCache
     }
 
     /**
+     * Determine whether the cache file can be written.
+     */
+    public function isWritable(): bool
+    {
+        return is_file($this->path) ? is_writable($this->path) : is_writable(dirname($this->path));
+    }
+
+    /**
      * Get the classes of the valid group of the given class. Null if the
      * cache has no such group.
      *
