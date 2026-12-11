@@ -341,9 +341,9 @@ application does not start. The error names the category or provider and lists
 each problem. The registry also writes each problem to the application log.
 
 ```
-Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo) has 2 problems:
-- Upmind\ProvisionExample\Category\HelloWorld\Data\FooConfiguration::$port has the type DateTime. Use string, bool, int, float, array, mixed or a data set class.
-- Upmind\ProvisionExample\Category\HelloWorld\Data\FooConfiguration::$api_key has the rule required|max:5. Give each rule as its own value, not with | between the rules.
+Provision provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo) has 2 problems:
+- Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration::$port has the type DateTime. Use string, bool, int, float, array, mixed or a data set class.
+- Upmind\ProvisionExample\Category\CoffeeSubscription\Data\FooConfiguration::$api_key has the rule required|max:5. Give each rule as its own value, not with | between the rules.
 To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
 ```
 
@@ -370,8 +370,8 @@ each class of a bind in a child PHP process first. A class that ends the child
 process is a bind error, and the message of PHP is its problem:
 
 ```
-Provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo)
-  - PHP cannot load Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo: Class Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\HelloWorld\HelloWorldCategory::greeting)
+Provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo)
+  - PHP cannot load Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo: Class Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo contains 1 abstract method and must therefore be declared abstract or implement the remaining methods (Upmind\ProvisionExample\Category\CoffeeSubscription\CoffeeSubscriptionCategory::pause)
 ```
 
 - The check runs only with `PROVISION_BIND_ERRORS=skip`, and only when the
@@ -394,7 +394,7 @@ class. The registry then writes the bind and the command above to the
 application log. A console command also prints them:
 
 ```
-Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo): PHP ended the process during this bind.
+Provision provider coffee-subscription/foo (Upmind\ProvisionExample\Category\CoffeeSubscription\RoasterFoo): PHP ended the process during this bind.
 To start without the broken classes and list them, run: PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
 ```
 
