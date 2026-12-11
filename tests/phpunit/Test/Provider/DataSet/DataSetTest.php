@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Upmind\ProvisionBase\Exception\InvalidDataSetException;
 use Upmind\ProvisionBase\Provider\Contract\DataSetInterface;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
+use Upmind\ProvisionBase\Provider\DataSet\EmptyResult;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Provider\DataSet\RuleParser;
 use Upmind\ProvisionBase\TestStub\TestNameDataSet;
@@ -122,5 +123,16 @@ class DataSetTest extends TestCase
 
         $this->assertFalse($resultData->autoValidation());
         $this->assertSame(['foo' => 'bar'], $resultData->getData());
+    }
+
+    public function testEmptyResultIsResultDataWithNoFields(): void
+    {
+        $result = EmptyResult::create()->setMessage('Done')->toProvisionResult();
+
+        $this->assertInstanceOf(ResultData::class, EmptyResult::create());
+        $this->assertSame([], EmptyResult::rules()->toArray());
+        $this->assertTrue($result->isOk());
+        $this->assertSame('Done', $result->getMessage());
+        $this->assertNull($result->getData());
     }
 }

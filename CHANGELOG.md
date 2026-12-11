@@ -4,7 +4,7 @@ All notable changes to the package will be documented in this file.
 
 ## Unreleased
 
-- Require PHP 8.3; support PHP 8.3, 8.4, 8.5 and 8.6
+- Require PHP 8.4; support PHP 8.4, 8.5 and 8.6
 - Require Laravel 13 (`illuminate/*` ^13.0)
 - Require `guzzlehttp/guzzle` ^8.0
 - Require `league/iso3166` ^4.0 and `psr/log` ^3.0
@@ -72,6 +72,47 @@ All notable changes to the package will be documented in this file.
 - Add `#[Unsupported]` for a provider method
   - `ProviderRegisterInterface` has `getUnsupportedFunctions()` and `supportsFunction()`
   - A job for an unsupported function returns the error "Operation not supported" and does not call the method
+- Add data sets with declared properties
+  - A field is a `public protected(set)` property with the `#[Validate]` attribute
+  - An assignment to a declared property throws `Error`
+  - `#[ValidateEach]` gives the rules or the data set class of each array item
+  - A property with a data set type is a nested data set
+  - `DataSet::rules()` is no longer abstract. A class with a `rules()` method works as before
+- Convert the values of declared `bool`, `int` and `float` properties to the declared type
+  - Validation uses the values as sent. `raw()` returns the values as sent
+  - `toArray()` returns the converted values, for a data set with declared properties only
+  - Each nested data set gives its own array: a data set with a `rules()` method gives the converted values of a
+    nested data set with declared properties
+  - An empty string is null for a nullable property whose type is not `string`
+  - The first `string`, `integer`, `numeric` or `boolean` rule of `#[ValidateEach]` gives the type of each
+    array item, e.g., `integer` converts `"80"` to `80`
+- Add `TypeCheck`, which reports a property that is not nullable whose rules accept a null or absent value
+  - It also reports a property with an attribute that is not public, a `private(set)` property, a
+    default value and an attribute on a class with a `rules()` method
+  - It also reports a type that a data set cannot hold, e.g., an enum or a class that is not a data set
+  - It also reports a data set that contains its own class
+  - It also reports a property hook, a field with the name of a parent class property, a rule that is not
+    supported, rules with `|` in one argument, and a `ValidateEach` with no rules or with two data set classes
+  - It also reads a data set with a `rules()` method and the data sets that it nests, and reports a public
+    property that hides a field
+  - `RegistryError` has one problem on each line
+  - An attribute that PHP cannot make throws `LogicException` with the class and the property
+  - The registry throws `RegistryError` for such a data set
+- Add `#[Field]` and `#[DataSetInfo]` metadata for fields and data sets
+  - `DataSetRegister` has `getFields()`, `getField()`, `getMetadata()`, `getLabel()` and `getDescription()`
+  - `#[Field(sensitive: true)]` marks a sensitive value, e.g., a password. `FieldRegister` has `isSensitive()`
+- Infer rules from the type of a declared property
+  - A type that is not nullable gives `required`. A nullable type gives `nullable`
+  - `string`, `bool`, `int`, `float` and `array` give `string`, `boolean`, `integer`, `numeric` and `array`
+  - A rule of `#[Validate]` that does the same job replaces the inferred rule, e.g., `present` or `list`
+  - A `bool` property always has `boolean`. `accepted`, `declined`, `accepted_if` and `declined_if` add to it
+- Add `#[FieldOptions]`, which gives the `in` rule of a field and a label for each value
+  - Each argument is a value or an `Option` with a value and a label
+  - Add `FieldRegister::getOptions()`. A field with an `in` rule has options with default labels
+- Remove `ResultData::rules()`. `DataSet::rules()` gives the same default
+- Add `EmptyResult`, the return data set of a function with no return values
+- Fix `isset()` on a data set value that is null: it now gives `false`, as for a PHP property or array key
+  - This applies to `isset($data->key)` and `isset($data['key'])`. `has()` still gives `true` for a null value
 
 ## v4.3.4 - 2025-12-22
 

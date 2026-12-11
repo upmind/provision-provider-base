@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace Upmind\ProvisionBase\Registry\Data;
 
 use InvalidArgumentException;
+use ReflectionClass;
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\DataSet\DataSet;
 use Upmind\ProvisionBase\Provider\DataSet\EmptyData;
+use Upmind\ProvisionBase\Provider\DataSet\FieldOptions;
 use Upmind\ProvisionBase\Provider\DataSet\ResultData;
 use Upmind\ProvisionBase\Provider\DataSet\Rules;
+use Upmind\ProvisionBase\Provider\DataSet\Schema;
+use Upmind\ProvisionBase\Provider\DataSet\TypeCheck;
+use Upmind\ProvisionBase\Registry\Metadata\DataSetInfo;
+use Upmind\ProvisionBase\Registry\Metadata\Label;
 
 /**
  * Register for a DataSet.
@@ -58,6 +65,28 @@ class DataSetRegister implements RegisterInterface
     protected $function;
 
     /**
+     * Fields of the data set, by name.
+     *
+     * @var array<string, FieldRegister>|null
+     */
+    protected $fields = null;
+
+    /**
+     * Data set metadata, or false if the class declares none.
+     *
+     * @var DataSetInfo|false|null
+     */
+    protected $metadata = null;
+
+    /**
+     * True after the type check passes. A register from the cache keeps it,
+     * so that it does not read the class again.
+     *
+     * @var bool
+     */
+    protected $typeChecked = false;
+
+    /**
      * @param string $type One of: `self::TYPE_PARAMETER`, `self::TYPE_RETURN`
      * @param string|null $class DataSet class, if any
      * @param FunctionRegister $function Parent function
@@ -73,11 +102,24 @@ class DataSetRegister implements RegisterInterface
     }
 
     /**
-     * Enumerate data set rules.
+     * Read the rules, fields and metadata of the class, and check its types.
+     * The register stores the results, so a register from the cache does not
+     * read the class.
      */
     public function enumerateData(): void
     {
+        // The check comes first: the rules of a data set that contains itself do not expand.
+        if (!$this->typeChecked) {
+            if ($problems = TypeCheck::problems($this->class)) {
+                throw RegistryError::forDataSetTypeProblems($problems);
+            }
+
+            $this->typeChecked = true;
+        }
+
         $this->getRules()->expand();
+        $this->getFields();
+        $this->getMetadata();
     }
 
     /**
@@ -134,6 +176,85 @@ class DataSetRegister implements RegisterInterface
         }
 
         return $this->rules;
+    }
+
+    /**
+     * Return the fields of the data set, by name. A nested data set is one field.
+     *
+     * @return array<string, FieldRegister>
+     */
+    public function getFields(): array
+    {
+        if (!isset($this->fields)) {
+            $this->fields = [];
+            $schema = Schema::of($this->class);
+
+            foreach ($schema->fields as $field) {
+                $this->fields[$field->name] = new FieldRegister(
+                    $field->name,
+                    $field->metadata,
+                    $field->options
+                        ?: FieldOptions::fromRules($field->rules)
+                        ?? FieldOptions::fromRules($field->each ?? [])
+                );
+            }
+
+            if (!$schema->isDeclared()) {
+                $rules = $this->getRules();
+
+                foreach (array_keys($rules->raw()) as $name) {
+                    $name = explode('.', (string) $name, 2)[0];
+                    $this->fields[$name] ??= new FieldRegister(
+                        $name,
+                        null,
+                        FieldOptions::fromRules($rules->raw($name))
+                            ?? FieldOptions::fromRules($rules->raw($name . '.*'))
+                    );
+                }
+            }
+        }
+
+        return $this->fields;
+    }
+
+    /**
+     * Return the given field, if the data set has it.
+     */
+    public function getField(string $name): ?FieldRegister
+    {
+        return $this->getFields()[$name] ?? null;
+    }
+
+    /**
+     * Return the data set metadata, if the class declares it.
+     */
+    public function getMetadata(): ?DataSetInfo
+    {
+        if (!isset($this->metadata)) {
+            $this->metadata = false;
+
+            foreach ((new ReflectionClass($this->class))->getAttributes(DataSetInfo::class) as $attribute) {
+                $this->metadata = $attribute->newInstance();
+            }
+        }
+
+        return $this->metadata ?: null;
+    }
+
+    /**
+     * Return the display label. The class name gives the default.
+     */
+    public function getLabel(): string
+    {
+        return $this->getMetadata()?->label ?? Label::fromIdentifier(class_basename($this->class));
+    }
+
+    /**
+     * Return the description, if any.
+     */
+    public function getDescription(): ?string
+    {
+        return $this->getMetadata()?->description;
     }
 
     /**

@@ -84,11 +84,6 @@ class ResultData extends DataSet
         return $this->debug;
     }
 
-    public static function rules(): Rules
-    {
-        return new Rules();
-    }
-
     /**
      * Create a successful provision result from this result data instance.
      */
