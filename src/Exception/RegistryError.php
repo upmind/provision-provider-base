@@ -4,10 +4,87 @@ declare(strict_types=1);
 
 namespace Upmind\ProvisionBase\Exception;
 
+use Throwable;
 use Upmind\ProvisionBase\Exception\Contract\ProvisionException;
+use Upmind\ProvisionBase\Registry\Data\FailedBind;
+use Upmind\ProvisionBase\Registry\Registry;
 
 final class RegistryError extends \LogicException implements ProvisionException
 {
+    /**
+     * @var list<string>
+     */
+    private array $problems = [];
+
+    private ?FailedBind $bind = null;
+
+    /**
+     * Get one message for each problem. An error with no list gives its
+     * message.
+     *
+     * @return list<string>
+     */
+    public function getProblems(): array
+    {
+        return $this->problems ?: [$this->getMessage()];
+    }
+
+    /**
+     * Get the bind that failed, if the error is a bind error.
+     */
+    public function getBind(): ?FailedBind
+    {
+        return $this->bind;
+    }
+
+    /**
+     * @param string[] $problems One message for each problem
+     */
+    public static function forProblems(array $problems): self
+    {
+        $error = new static(implode("\n", $problems));
+        $error->problems = array_values(array_unique($problems));
+
+        return $error;
+    }
+
+    public static function forBind(FailedBind $bind, ?Throwable $previous = null): self
+    {
+        $error = new static(sprintf(
+            "Provision %s (%s) has %d %s:\n- %s\nTo start without it, set the environment variable %s=%s.",
+            $bind->name(),
+            $bind->class,
+            count($bind->problems),
+            count($bind->problems) === 1 ? 'problem' : 'problems',
+            implode("\n- ", $bind->problems),
+            Registry::BIND_ERRORS_VARIABLE,
+            Registry::BIND_ERRORS_SKIP
+        ), 0, $previous);
+        $error->problems = $bind->problems;
+        $error->bind = $bind;
+
+        return $error;
+    }
+
+    /**
+     * Run the given check and get its problems. An error that is not a
+     * `RegistryError` gives one problem, with the given context first.
+     *
+     * @return list<string>
+     */
+    public static function problemsOf(callable $check, string $context): array
+    {
+        try {
+            $check();
+        } catch (RegistryError $e) {
+            return $e->getProblems();
+        } catch (Throwable $e) {
+            return [str_contains($e->getMessage(), $context) ? $e->getMessage() : $context . ': ' . $e->getMessage()];
+        }
+
+        return [];
+    }
+
     public static function forInvalidCategoryClass($class): self
     {
         return new static("Provision Category {$class} does not implement CategoryInterface");
@@ -31,14 +108,6 @@ final class RegistryError extends \LogicException implements ProvisionException
     public static function forProviderClassNotSubclassOfCategory($category, $provider): self
     {
         return new static("Provision Provider {$provider} is not a subclass of Category {$category}");
-    }
-
-    /**
-     * @param string[] $problems Messages of the data set type check
-     */
-    public static function forDataSetTypeProblems(array $problems): self
-    {
-        return new static(implode("\n", $problems));
     }
 
     public static function forUninstantiableProviderClass($class): self

@@ -166,6 +166,18 @@ abstract class ClassRegister implements RegisterInterface
     }
 
     /**
+     * Remove the given child register.
+     */
+    final public function removeChild(ClassRegister $child): void
+    {
+        $this->children = $this->getChildren()
+            ->reject(function (ClassRegister $register) use ($child) {
+                return $register === $child;
+            })
+            ->values();
+    }
+
+    /**
      * Check whether this register contains the given child.
      *
      * @param string|ClassRegister $child Register instance, identifier or class

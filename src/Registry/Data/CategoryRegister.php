@@ -7,6 +7,7 @@ namespace Upmind\ProvisionBase\Registry\Data;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use ReflectionMethod;
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\Contract\CategoryInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
@@ -48,15 +49,36 @@ class CategoryRegister extends ClassRegister implements CategoryRegisterInterfac
      */
     public function enumerateData(): void
     {
-        $this->getAbout()->validateIfNotYetValidated();
+        $problems = RegistryError::problemsOf(
+            fn () => $this->getAbout()->validateIfNotYetValidated(),
+            'aboutCategory()'
+        );
 
-        $this->getFunctions()->each(function (FunctionRegister $register) {
-            $register->enumerateData();
-        });
+        $problems = array_merge($problems, RegistryError::problemsOf(function (): void {
+            $problems = [];
 
-        $this->getProviders()->each(function (ProviderRegisterInterface $register) {
-            $register->enumerateData();
-        });
+            foreach ($this->getFunctions() as $register) {
+                $problems = array_merge($problems, RegistryError::problemsOf(
+                    fn () => $register->enumerateData(),
+                    $register->getName() . '()'
+                ));
+            }
+
+            if ($problems !== []) {
+                throw RegistryError::forProblems($problems);
+            }
+        }, 'Functions'));
+
+        foreach ($this->getProviders() as $register) {
+            $problems = array_merge($problems, RegistryError::problemsOf(
+                fn () => $register->enumerateData(),
+                'Provider ' . $register->getIdentifier()
+            ));
+        }
+
+        if ($problems !== []) {
+            throw RegistryError::forProblems($problems);
+        }
     }
 
     public function getAbout(): AboutData
@@ -99,6 +121,16 @@ class CategoryRegister extends ClassRegister implements CategoryRegisterInterfac
         $this->addChild($provider = new ProviderRegister($identifier, $class, $this));
 
         return $provider;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function removeProvider(ProviderRegisterInterface $provider): void
+    {
+        if ($provider instanceof ClassRegister) {
+            $this->removeChild($provider);
+        }
     }
 
     /**

@@ -6,16 +6,41 @@ namespace Upmind\ProvisionBase\Registry;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
+use Throwable;
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Registry\Data\BufferedRegister;
 use Upmind\ProvisionBase\Registry\Data\CategoryRegister;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
 use Upmind\ProvisionBase\Registry\Data\Contract\ProviderRegisterInterface;
+use Upmind\ProvisionBase\Registry\Data\FailedBind;
 
 /**
  * Registry of available provision categories, providers and functions.
  */
 class Registry
 {
+    /**
+     * The environment variable that says what a bind error does. The value
+     * `skip` logs the problems and does not register the class. Each other
+     * value throws.
+     */
+    public const BIND_ERRORS_VARIABLE = 'PROVISION_BIND_ERRORS';
+
+    public const BIND_ERRORS_SKIP = 'skip';
+
+    /**
+     * Logger for bind problems and warnings, if any.
+     */
+    protected static ?LoggerInterface $logger = null;
+
+    /**
+     * Categories and providers that the registry did not register.
+     *
+     * @var list<FailedBind>
+     */
+    protected $skipped = [];
+
     /**
      * Registered Categories.
      *
@@ -77,6 +102,42 @@ class Registry
     }
 
     /**
+     * Set the logger for bind problems and warnings.
+     */
+    public static function setLogger(?LoggerInterface $logger): void
+    {
+        self::$logger = $logger;
+    }
+
+    public static function getLogger(): ?LoggerInterface
+    {
+        return self::$logger;
+    }
+
+    /**
+     * Determine whether a bind error skips the class. The default is to throw.
+     */
+    public static function skipsBindErrors(): bool
+    {
+        $value = $_SERVER[self::BIND_ERRORS_VARIABLE]
+            ?? $_ENV[self::BIND_ERRORS_VARIABLE]
+            ?? getenv(self::BIND_ERRORS_VARIABLE);
+
+        return $value === self::BIND_ERRORS_SKIP;
+    }
+
+    /**
+     * Get the categories and providers that the registry skipped because of
+     * a bind error.
+     *
+     * @return list<FailedBind>
+     */
+    public function getSkippedBinds(): array
+    {
+        return $this->skipped;
+    }
+
+    /**
      * Determine whether or not the registry was cached.
      */
     public function wasCached(): bool
@@ -91,6 +152,8 @@ class Registry
      * @param string $identifier Unique category identifier
      * @param string $class Fully-namespaced category class
      *
+     * @throws RegistryError If the category has a problem
+     *
      * @return CategoryRegisterInterface|null Registered category, if successful
      */
     public function registerCategory(string $identifier, string $class): ?CategoryRegisterInterface
@@ -100,15 +163,24 @@ class Registry
             return null;
         }
 
-        if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
-            throw new InvalidArgumentException(
-                sprintf('Provision category %s already registered in the application', $identifier)
-            );
+        try {
+            if ($this->hasCategory($identifier) || $this->hasCategory($class)) {
+                throw new InvalidArgumentException(
+                    sprintf('Provision category %s already registered in the application', $identifier)
+                );
+            }
+
+            // The check of the class and its data sets is part of the bind.
+            $category = new CategoryRegister($identifier, $class);
+            $category->enumerateData();
+        } catch (Throwable $e) {
+            return $this->failBind(FailedBind::TYPE_CATEGORY, $identifier, $class, null, $e);
         }
 
         $this->dataEnumerated = false;
 
-        $this->getCategories()->push($category = new CategoryRegister($identifier, $class));
+        $this->getCategories()->push($category);
+
         return $category;
     }
 
@@ -120,6 +192,8 @@ class Registry
      * @param string $identifier Unique provider identifier
      * @param string $class Fully-namespaced provider class
      *
+     * @throws RegistryError If the provider has a problem
+     *
      * @return ProviderRegisterInterface|null Registered provider, if successful
      */
     public function registerProvider($category, string $identifier, string $class): ?ProviderRegisterInterface
@@ -129,27 +203,100 @@ class Registry
             return null;
         }
 
-        if (!$this->hasCategory($category)) {
-            throw new InvalidArgumentException(
-                sprintf('Provision category %s is not yet registered in the application', (string)$category)
-            );
-        }
+        $categoryName = $category instanceof CategoryRegisterInterface
+            ? $category->getIdentifier()
+            : (string) $category;
 
-        $category = $this->getCategory($category);
+        try {
+            if (!$this->hasCategory($category)) {
+                throw new InvalidArgumentException(sprintf(
+                    $this->skippedCategory($categoryName)
+                        ? 'Provision category %s has a bind error'
+                        : 'Provision category %s is not yet registered in the application',
+                    $categoryName
+                ));
+            }
 
-        if ($category->hasProvider($identifier) || $category->hasProvider($class)) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    'Provision category %s already has provider %s registered',
-                    $category->getIdentifier(),
-                    $identifier
-                )
-            );
+            $category = $this->getCategory($category);
+            $categoryName = $category->getIdentifier();
+
+            if ($category->hasProvider($identifier) || $category->hasProvider($class)) {
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Provision category %s already has provider %s registered',
+                        $category->getIdentifier(),
+                        $identifier
+                    )
+                );
+            }
+
+            $provider = $category->addProvider($identifier, $class);
+
+            // The check of the class and its data sets is part of the bind.
+            try {
+                $provider->enumerateData();
+            } catch (Throwable $e) {
+                $category->removeProvider($provider);
+
+                throw $e;
+            }
+        } catch (Throwable $e) {
+            return $this->failBind(FailedBind::TYPE_PROVIDER, $identifier, $class, $categoryName, $e);
         }
 
         $this->dataEnumerated = false;
 
-        return $category->addProvider($identifier, $class);
+        return $provider;
+    }
+
+    /**
+     * Log the problems of a bind. Then throw, or skip the bind if the
+     * environment says so.
+     *
+     * @throws RegistryError
+     *
+     * @return null
+     */
+    protected function failBind(string $type, string $identifier, string $class, ?string $category, Throwable $cause)
+    {
+        $problems = $cause instanceof RegistryError ? $cause->getProblems() : [$cause->getMessage()];
+        $bind = new FailedBind($type, $identifier, $class, $category, $problems);
+        $skip = self::skipsBindErrors();
+
+        foreach ($problems as $problem) {
+            self::$logger?->error(sprintf('Provision %s: %s', $bind->name(), $problem), [
+                'type' => $type,
+                'identifier' => $identifier,
+                'category' => $category,
+                'class' => $class,
+                'skipped' => $skip,
+            ]);
+        }
+
+        if (!$skip) {
+            throw RegistryError::forBind($bind, $cause);
+        }
+
+        $this->skipped[] = $bind;
+
+        return null;
+    }
+
+    /**
+     * Determine whether the registry skipped the given category.
+     */
+    protected function skippedCategory(string $category): bool
+    {
+        foreach ($this->skipped as $bind) {
+            if (
+                $bind->type === FailedBind::TYPE_CATEGORY
+                && in_array($category, [$bind->identifier, $bind->class], true)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -277,6 +424,7 @@ class Registry
     {
         $this->wasCached = false;
         $this->categories = null;
+        $this->skipped = [];
 
         $this->getBuffer()
             ->each(function (BufferedRegister $buffer) {
@@ -296,6 +444,7 @@ class Registry
 
         return [
             'categories',
+            'skipped',
         ];
     }
 
@@ -309,6 +458,7 @@ class Registry
         $return = [
             'categories' => $this->categories ? $this->categories->all() : null,
             'cached' => $this->wasCached,
+            'skipped' => $this->skipped,
         ];
 
         if ($this->wasCached) {

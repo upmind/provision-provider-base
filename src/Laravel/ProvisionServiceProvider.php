@@ -6,6 +6,7 @@ namespace Upmind\ProvisionBase\Laravel;
 
 use Illuminate\Contracts\Cache\Repository as CacheInterface;
 use Illuminate\Support\ServiceProvider as BaseProvider;
+use Psr\Log\LoggerInterface;
 use Throwable;
 use Upmind\ProvisionBase\Registry\Registry;
 use Upmind\ProvisionBase\Exception\RegistryError;
@@ -27,19 +28,13 @@ class ProvisionServiceProvider extends BaseProvider
      * @param string $identifier Unique category identifier
      * @param string $class Fully namespaced category class name
      *
+     * @throws RegistryError If the category has a problem, unless the environment says to skip it
+     *
      * @return void
      */
     final protected function bindCategory(string $identifier, string $class): void
     {
-        try {
-            $this->provisionRegistry()->registerCategory($identifier, $class);
-        } catch (Throwable $e) {
-            throw new RegistryError(
-                "Provision Category Bind Error. " . get_class($e) . ": " . $e->getMessage(),
-                (int) $e->getCode(),
-                $e
-            );
-        }
+        $this->provisionRegistry()->registerCategory($identifier, $class);
     }
 
     /**
@@ -49,19 +44,13 @@ class ProvisionServiceProvider extends BaseProvider
      * @param string $identifier Unique provider identifier
      * @param string $class Fully namespaced provider class name
      *
+     * @throws RegistryError If the provider has a problem, unless the environment says to skip it
+     *
      * @return void
      */
     final protected function bindProvider(string $category, string $identifier, string $class): void
     {
-        try {
-            $this->provisionRegistry()->registerProvider($category, $identifier, $class);
-        } catch (Throwable $e) {
-            throw new RegistryError(
-                "Provision Provider Bind Error. " . get_class($e) . ": " . $e->getMessage(),
-                intval($e->getCode()),
-                $e
-            );
-        }
+        $this->provisionRegistry()->registerProvider($category, $identifier, $class);
     }
 
     /**
@@ -105,6 +94,14 @@ class ProvisionServiceProvider extends BaseProvider
             if ($registry instanceof Registry) {
                 Registry::setInstance($registry);
             }
+        }
+
+        try {
+            if ($this->app->bound(LoggerInterface::class)) {
+                Registry::setLogger($this->app->make(LoggerInterface::class));
+            }
+        } catch (Throwable) {
+            // The registry works with no logger.
         }
 
         // Bind registry as singleton to container

@@ -6,6 +6,7 @@ namespace Upmind\ProvisionBase\Registry\Data;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Upmind\ProvisionBase\Exception\RegistryError;
 use Upmind\ProvisionBase\Provider\Contract\ProviderInterface;
 use Upmind\ProvisionBase\Provider\DataSet\AboutData;
 use Upmind\ProvisionBase\Registry\Data\Contract\CategoryRegisterInterface;
@@ -87,10 +88,15 @@ class ProviderRegister extends ClassRegister implements ProviderRegisterInterfac
      */
     public function enumerateData(): void
     {
-        $this->getAbout()->validateIfNotYetValidated();
+        $problems = [
+            ...RegistryError::problemsOf(fn () => $this->getAbout()->validateIfNotYetValidated(), 'aboutProvider()'),
+            ...RegistryError::problemsOf(fn () => $this->getConstructor()->enumerateData(), '__construct()'),
+            ...RegistryError::problemsOf(fn () => $this->getUnsupportedFunctions(), 'Unsupported'),
+        ];
 
-        $this->getConstructor()->enumerateData();
-        $this->getUnsupportedFunctions();
+        if ($problems !== []) {
+            throw RegistryError::forProblems($problems);
+        }
     }
 
     /**

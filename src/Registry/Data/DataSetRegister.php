@@ -111,7 +111,7 @@ class DataSetRegister implements RegisterInterface
         // The check comes first: the rules of a data set that contains itself do not expand.
         if (!$this->typeChecked) {
             if ($problems = TypeCheck::problems($this->class)) {
-                throw RegistryError::forDataSetTypeProblems($problems);
+                throw RegistryError::forProblems($problems);
             }
 
             $this->typeChecked = true;

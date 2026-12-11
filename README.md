@@ -333,6 +333,36 @@ class ServiceProvider extends ProvisionServiceProvider
 }
 ```
 
+#### Bind Errors
+
+Each bind checks its class and the data sets of the class. A class with a
+problem throws [RegistryError](./src/Exception/RegistryError.php), and the
+application does not start. The error names the category or provider and lists
+each problem. The registry also writes each problem to the application log.
+
+```
+Provision provider hello-world/foo (Upmind\ProvisionExample\Category\HelloWorld\ProviderFoo) has 2 problems:
+- Upmind\ProvisionExample\Category\HelloWorld\Data\FooConfiguration::$port has the type DateTime. Use string, bool, int, float, array, mixed or a data set class.
+- Upmind\ProvisionExample\Category\HelloWorld\Data\FooConfiguration::$api_key has the rule required|max:5. Give each rule as its own value, not with | between the rules.
+To start without it, set the environment variable PROVISION_BIND_ERRORS=skip.
+```
+
+To see every bind error of an application that does not start, run:
+
+```bash
+PROVISION_BIND_ERRORS=skip php artisan upmind:provision:summary
+```
+
+With `PROVISION_BIND_ERRORS=skip`, the registry logs the problems and does not
+register the class. The application starts without it. A provider of a skipped
+category is also skipped. The summary lists each skipped class with its
+problems, and the command fails if there is one.
+
+For local development, add `PROVISION_BIND_ERRORS=skip` to the `.env` file.
+One broken category or provider then does not stop the application.
+
+`Registry::getSkippedBinds()` returns the skipped classes.
+
 #### Using the Provision Registry
 
 The provision [Registry](./src/Registry/Registry.php) uses reflection to inspect
@@ -406,6 +436,10 @@ performance of the laravel application.
 
 When caching the registry, buffered registers will then be evaluated, verified
 and enumerated before the serialized form of the registry is returned.
+
+A bind error occurs at this time for a buffered register. The
+`upmind:provision:cache` command then fails and the cache keeps the registry
+that it has.
 
 See the below example of how to cache the registry in a laravel application,
 which could be implemented as an artisan command for example:

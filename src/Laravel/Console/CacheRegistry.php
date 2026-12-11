@@ -53,16 +53,20 @@ class CacheRegistry extends Command
     protected function cacheRegistry(Registry $registry, CacheInterface $cache): bool
     {
         if ($registry->wasCached()) {
-            $oldHash = sha1($cache->get(ProvisionServiceProvider::REGISTRY_CACHE_KEY));
-            $this->call('upmind:provision:clear', ['--without-summary' => true]);
+            $oldHash = sha1((string) $cache->get(ProvisionServiceProvider::REGISTRY_CACHE_KEY));
         }
 
         if ($registry->getCategories()->isEmpty()) {
+            if ($registry->wasCached()) {
+                $this->call('upmind:provision:clear', ['--without-summary' => true]);
+            }
+
             return false;
         }
 
         $this->info('Storing provision registry in cache...');
 
+        // A bind error throws here. The cache then keeps the registry that it has.
         $serializedRegistry = serialize($registry);
         $newHash = sha1($serializedRegistry);
 
