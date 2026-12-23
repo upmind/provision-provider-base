@@ -16,6 +16,8 @@ All notable changes to the package will be documented in this file.
   database: `exists`, `unique`, `password` and `current_password`
   - It does not enforce the rest of the allowlist
 - Run PHPUnit in CI on Laravel 5.8 and 6
+- Fix `international_phone` to accept Australian and Singaporean mobile numbers in ranges which the
+  8.x phone number metadata rejects
 
 ## v3.7.8 - 2026-10-15
 
