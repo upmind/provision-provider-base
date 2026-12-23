@@ -2,7 +2,7 @@
 
 All notable changes to the package will be documented in this file.
 
-## Unreleased
+## v3.7.9 - 2026-12-23
 
 - Add `contains_lower`, `contains_upper` and `contains_number` validation rules
 - Run the validation conformance cases of `upmind/provision-validation-conformance` in PHPUnit
