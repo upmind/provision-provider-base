@@ -14,6 +14,7 @@ use Illuminate\Support\ServiceProvider as BaseProvider;
 use Illuminate\Support\Facades\Validator;
 use League\ISO3166\ISO3166;
 use libphonenumber\NumberParseException;
+use libphonenumber\PhoneNumberUtil;
 use Propaganistas\LaravelPhone\Exceptions\NumberParseException as PropaganistasNumberParseException;
 use Upmind\ProvisionBase\Laravel\Validation\Rules\CertificatePem;
 use Upmind\ProvisionBase\Provider\DataSet\RuleParser;
@@ -24,6 +25,20 @@ use Upmind\ProvisionBase\Provider\DataSet\Validator as DataSetValidator;
  */
 class ValidationServiceProvider extends BaseProvider
 {
+    /**
+     * National number patterns, keyed by country calling code, of assigned
+     * ranges which the 8.x phone number metadata rejects.
+     *
+     * @var array<int,string>
+     */
+    private const PHONE_OVERRIDE_PATTERNS = [
+        // Australia mobile.
+        61 => '/^(?:4(?:79[01]|83[0-36-9]|9(?:5[0-3]|6[0-4]))\d{5}'
+            . '|4(?:[0-36]\d|4[047-9]|[58][0-24-9]|7[02-8]|9[0-47-9])\d{6})$/',
+        // Singapore mobile.
+        65 => '/^(?:80[1-9]\d{5}|(?:8[1-9]|9[0-8])\d{6})$/',
+    ];
+
     /**
      * Bootstrap services.
      *
@@ -138,7 +153,14 @@ class ValidationServiceProvider extends BaseProvider
                 ]);
 
                 // The phone rule raises a PHP warning for an array value.
-                if (is_array($value) || ($extraValidator->fails() && !$this->manualCheckPhones($value))) {
+                if (
+                    is_array($value)
+                    || (
+                        $extraValidator->fails()
+                        && !$this->manualCheckPhones($value)
+                        && !$this->matchesPhoneOverride($value, $countryCode)
+                    )
+                ) {
                     return $this->failInternationalPhone(
                         $validator,
                         $attribute,
@@ -168,7 +190,7 @@ class ValidationServiceProvider extends BaseProvider
                 $phone = phone($value);
                 $phone->getCountry();
             } catch (PropaganistasNumberParseException | NumberParseException $e) {
-                return $this->manualCheckPhones($value);
+                return $this->manualCheckPhones($value) || $this->matchesPhoneOverride($value);
             }
 
             return true;
@@ -307,6 +329,35 @@ class ValidationServiceProvider extends BaseProvider
         $validator->customMessages = [$attribute . '.international_phone' => $message] + $validator->customMessages;
 
         return false;
+    }
+
+    /**
+     * Determine whether the given phone number is in an override range. A
+     * number without a country must be in international format.
+     *
+     * @param mixed $value
+     * @param mixed $country ISO 3166-1 alpha-2 country code, if any
+     */
+    private function matchesPhoneOverride($value, $country = null): bool
+    {
+        $util = PhoneNumberUtil::getInstance();
+        $region = is_string($country) && $country !== '' ? strtoupper($country) : null;
+
+        try {
+            $number = $util->parse(strval($value), $region);
+        } catch (NumberParseException $e) {
+            return false;
+        }
+
+        $callingCode = $number->getCountryCode();
+
+        if ($region !== null && $callingCode !== $util->getCountryCodeForRegion($region)) {
+            return false;
+        }
+
+        $pattern = self::PHONE_OVERRIDE_PATTERNS[$callingCode] ?? null;
+
+        return $pattern !== null && preg_match($pattern, (string)$number->getNationalNumber()) === 1;
     }
 
     /**
